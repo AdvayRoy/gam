@@ -42,6 +42,7 @@ function random() {
 
 function sidewall(c) {
   c.save();
+  c.scale(3.25, 3.25);
   c.translate(512, 512);
   for (const radius of [374, 390, 405, 440, 448]) {
     c.beginPath();
@@ -73,6 +74,22 @@ function sidewall(c) {
       c.rotate(0.064);
     }
     c.restore();
+  }
+  c.restore();
+  c.scale(3.25, 3.25);
+  // Raised mould identification, paired bead rings and short radial ribs.
+  c.save();
+  c.translate(512, 512);
+  for (let k = 0; k < 360; k++) {
+    c.rotate(Math.PI / 180);
+    c.fillStyle = k % 3 ? '#8e8986' : '#575251';
+    c.fillRect(0, -389, 1.25, 11);
+  }
+  for (let k = 0; k < 4; k++) {
+    c.rotate(Math.PI / 2);
+    c.fillStyle = '#c9c5bb';
+    c.font = 'bold 11px Arial';
+    c.fillText(['TUBELESS', 'EXTRA LOAD', 'OUTSIDE', 'TWI'][k], 142, -370);
   }
   c.restore();
   // Sipes cross the tread blocks between the four modelled channels.
@@ -111,26 +128,64 @@ export function modelFinishes(canvas, texture, mats) {
     if (draw) draw(c);
     const map = texture(c);
     map.repeat.setScalar(repeat);
+    map.anisotropy = 8;
     return map;
   }
-  const carbon = pattern(512, 5, (x, y, r) => {
-    const warp = ((x >> 3) + (y >> 3)) % 4 < 2;
+  // Keep the original physical weave pitch, with individual filaments
+  // crossing under the neighbouring tow at each turn of the twill.
+  const carbon = pattern(2048, 5, (x, y, r) => {
+    const warp = ((x >> 5) + (y >> 5)) % 4 < 2;
     const fibre = warp ? x : y;
-    return (warp ? 184 : 208) + 23 * Math.sin(((fibre % 8) * Math.PI) / 8) + (fibre % 2) * 9 + r * 12;
+    const arch = Math.sin(((fibre % 32) * Math.PI) / 32);
+    return (warp ? 155 : 191) + 39 * arch + (fibre % 4) * 6 + r * 17;
   });
-  const leather = pattern(1024, 2, (x, y, r) => {
-    const seam = y % 512;
-    if (seam < 6) return 102;
-    if ((seam < 19 || seam > 498) && x % 36 < 24) return 255;
-    const pore = Math.hypot((x % 16) - 8, (y % 16) - 8);
-    return pore < 2 ? 112 : 205 + r * 42;
+  const leather = pattern(3328, 2, (x, y, r) => {
+    const seam = y % 1664;
+    if (seam < 16) return 113 + r * 22;
+    if ((seam < 52 || seam > 1628) && x % 104 < 73) return 241 + r * 14;
+    const dx = ((x + ((y >> 5) % 2) * 16) % 32) - 16;
+    const dy = (y % 32) - 16;
+    const pore = dx * dx + dy * dy;
+    if (pore < 23) return 83 + r * 22;
+    if (pore < 34) return dy < 0 ? 248 : 135;
+    return 205 + r * 42;
   });
-  const fabric = pattern(512, 4, (x, y, r) => 208 + ((x + 2 * y) % 8) * 4 + r * 19);
-  const bark = pattern(1024, 0.8, (x, y, r) => {
-    const groove = (y + 0.65 * Math.abs((x % 128) - 64) + 4 * Math.sin(x * 0.049)) % 96;
-    return groove < 8 ? 85 + r * 55 : 144 + groove * 0.64 + r * 54 + 19 * Math.sin(x * 0.34);
+  const fabric = pattern(2048, 4, (x, y, r) => {
+    const yarn = ((x >> 2) + (y >> 2) * 2) % 8;
+    const thread = yarn < 4 ? x : y;
+    return 195 + yarn * 4 + (thread % 4) * 6 + r * 21;
   });
-  const leaf = pattern(512, 1, (x, y, r) => 180 + 36 * Math.sin(x * 0.074 + y * 0.037) + 40 * r);
+  const bark = pattern(3328, 0.8, (x, y, r) => {
+    const scale = Math.abs((x % 416) - 208);
+    const groove = (y + scale * 0.66 + 14 * Math.sin(x * 0.015) + r * 9) % 256;
+    const fibre = 16 * Math.sin(x * 0.104) + 7 * Math.sin(x * 0.76 + y * 0.018);
+    return groove < 23 ? 79 + r * 61 : 137 + groove * 0.27 + r * 48 + fibre;
+  });
+  const leaf = pattern(2048, 1, (x, y, r) => {
+    const rib = Math.abs((x % 128) - 64);
+    const veins = (y + rib * 1.5) % 27;
+    return 173 + 34 * Math.sin(((x * 8 + y * 4) * Math.PI) / 1024) + 39 * r + (rib < 3 || veins < 2 ? 31 : 0);
+  });
+  mats.skin.map = pattern(
+    1024,
+    6,
+    (x, y, r) => 232 + 19 * r + 4 * Math.sin(x * 0.067 + y * 0.05) - (r < 0.012 ? 43 : 0),
+  );
+  mats.hair.map = pattern(1024, 5, (x, y, r) => {
+    const strand = x + 27 * Math.sin((y * Math.PI) / 512) + y * 0.25;
+    return 182 + 23 * Math.sin((strand * Math.PI) / 4) + 18 * Math.cos((strand * Math.PI) / 32) + 35 * r;
+  });
+  const satin = pattern(
+    2048,
+    3,
+    (x, y, r) => 213 + r * 23 + Math.sin(y * 1.29) * 9 + Math.sin(y * 0.29 + x * 0.003) * 7,
+  );
+  for (const metal of [mats.steel, mats.alloy, mats.aluminium]) {
+    metal.map = satin;
+    metal.roughnessMap = satin;
+  }
+  mats.shoe.map = fabric;
+  mats.rubber.map = pattern(1024, 4, (x, y, r) => 204 + 35 * r + 8 * (y % 2));
   mats.bark.color.set(0x997c58);
   mats.bark.map = bark;
   for (const material of [mats.fern, mats.leaf, mats.sage]) {
@@ -145,11 +200,14 @@ export function modelFinishes(canvas, texture, mats) {
   mats.carbon.color.set(0x292b31);
   mats.tyre = mats.rubber.clone();
   mats.tyre.color.set(0x343538);
-  mats.tyre.map = pattern(1024, 1, (x, y, r) => 138 + r * 43, 2048, sidewall);
-  const rotor = pattern(1024, 2, (x, y, r) => {
-    const radius = Math.hypot(x - 512, y - 512);
-    const ring = Math.sin(radius * 2.6) * 14 + Math.sin(radius * 0.23) * 7;
-    return 185 + ring + r * 47;
+  mats.tyre.map = pattern(3328, 1, (x, y, r) => 138 + r * 43, 6656, sidewall);
+  const rings = Float32Array.from(
+    { length: 2354 },
+    (_, radius) => Math.sin(radius * 0.8) * 14 + Math.sin(radius * 0.071) * 7 + Math.sin(radius * 2.3) * 8,
+  );
+  const rotor = pattern(3328, 2, (x, y, r) => {
+    const radius = Math.sqrt((x - 1664) ** 2 + (y - 1664) ** 2);
+    return 185 + rings[Math.floor(radius)] + r * 47;
   });
   rotor.offset.set(0.5, 0.5);
   mats.brake.map = rotor;
@@ -158,5 +216,7 @@ export function modelFinishes(canvas, texture, mats) {
   mats.brake.roughness = 0.42;
   mats.alloy.color.set(0x737880);
   // A fine reflective flake layer underneath the smooth clearcoat.
-  return pattern(1024, 2, (x, y, r) => (r < 0.07 ? 255 : 204 + r * 33));
+  const flake = pattern(3328, 2, (x, y, r) => (r < 0.04 ? 255 : r < 0.085 ? 128 : 198 + r * 42));
+  mats.glass.roughnessMap = flake;
+  return flake;
 }

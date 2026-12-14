@@ -1,6 +1,15 @@
-import { roadFinish, aggregate, concrete, dunes } from './ground.js';
+import { roadFinish, aggregate, concrete, dunes, repairs } from './ground.js';
 import { paneLight } from './skyline-shadow.js';
-import { materialColor, normalMap, vec3, texture as sample, uv, vec2 } from 'three/tsl';
+import {
+  materialColor,
+  materialRoughness,
+  materialMetalness,
+  normalMap,
+  vec3,
+  texture as sample,
+  uv,
+  vec2,
+} from 'three/tsl';
 import { T, artwork, canvas, texture, rand, pick, matte, basic, lit } from './core.js';
 
 let grainSeed = 4524;
@@ -91,6 +100,17 @@ const roadMap = asphalt();
 const chips = aggregate();
 chips.colorSpace = T.NoColorSpace;
 const gravel = sample(chips);
+// Multiple physical scales share one packed normal/colour texture. A
+// quarter-size repeat quadruples the sample density on each axis.
+const grit = sample(chips, uv().mul(32));
+const dust = sample(chips, uv().mul(12)).b.sub(0.48);
+export const sealant = matte(0xffffff, {
+  map: repairs(),
+  transparent: true,
+  opacity: 0.76,
+  depthWrite: false,
+  vertexColors: true,
+});
 const tar = texture(concrete(2048, 212));
 tar.colorSpace = T.NoColorSpace;
 tar.repeat.set(2.7, 2.7);
@@ -113,7 +133,7 @@ for (let i = 0; i < 2800; i++) {
 export const wheelTrack = matte(0x151317, {
   map: texture(track),
   transparent: true,
-  opacity: 0.44,
+  opacity: 0.63,
   depthWrite: false,
 });
 const paint = concrete(2048, 201);
@@ -136,16 +156,31 @@ for (let k = 0; k < 1300; k++) {
     paint.fill();
   }
 }
-export const paintStripe = lit(0xffffff, 0.84, 0, { vertexColors: true, map: texture(paint) });
+export const paintStripe = new T.MeshStandardNodeMaterial({
+  roughness: 0.76,
+  vertexColors: true,
+  map: texture(paint),
+  colorNode: materialColor.mul(dust.mul(0.85).add(0.98)),
+});
 export const asphaltM = new T.MeshStandardNodeMaterial({
   roughness: 0.96,
   map: roadMap,
-  colorNode: materialColor.mul(vec3(gravel.b.mul(2.1))),
-  normalNode: normalMap(vec3(gravel.rg, 1), vec2(0.62)),
+  colorNode: materialColor.mul(gravel.b.mul(1.55).add(grit.b.mul(0.61))),
+  normalNode: normalMap(vec3(gravel.rg.add(grit.rg.sub(0.5).mul(0.45)), 1), vec2(0.76)),
   roughnessMap: tar,
   vertexColors: true,
 });
-export const stone = matte(0xffffff, { vertexColors: true, map: texture(concrete(1024, 240)) });
+const limestone = concrete(3584, 234);
+for (let k = 0; k < 38; k++) {
+  const x = (k * 2999) % 3584;
+  const y = (k * 1709) % 3584;
+  const stain = limestone.createLinearGradient(x, y, x, y + 368);
+  stain.addColorStop(0, '#53433825');
+  stain.addColorStop(1, '#ccb69700');
+  limestone.fillStyle = stain;
+  limestone.fillRect(x, y, 4 + (k % 7) * 5, 368);
+}
+export const stone = matte(0xffffff, { vertexColors: true, map: texture(limestone) });
 export const unlit = basic(0xffffff, { vertexColors: true });
 export const lamp = matte(0xffffff, { vertexColors: true, emissive: 0xffda87 });
 const paving = artwork(256, 256, 8);
@@ -176,7 +211,9 @@ paving.globalCompositeOperation = 'multiply';
 paving.drawImage(concrete(2048, 239).canvas, 0, 0, 256, 256);
 const paverMap = texture(paving);
 paverMap.anisotropy = 16;
-export const pavement = lit(0xffffff, 0.9, 0, {
+export const pavement = new T.MeshStandardNodeMaterial({
+  roughness: 0.9,
+  colorNode: materialColor.mul(dust.mul(0.78).add(1)),
   map: paverMap,
   bumpMap: paverMap,
   bumpScale: 0.012,
@@ -325,6 +362,39 @@ function windowTrim() {
 }
 const trim = windowTrim();
 
+// The building atlas stores glass type and opaque mechanical floors.
+// Tile four bays of high-frequency finish over it, with a separate response
+// for gaskets, mullions and the lower track where dust gathers.
+function glazingDetails() {
+  const c = canvas(1024);
+  c.fillStyle = '#00ff00';
+  c.fillRect(0, 0, 1024, 1024);
+  for (let y = 0; y < 1024; y += 256) {
+    for (let x = 0; x < 1024; x += 256) {
+      c.fillStyle = '#dc2200';
+      c.fillRect(x + 116, y + 40, 4, 168);
+      c.fillRect(x + 236, y + 32, 5, 176);
+      c.fillRect(x + 24, y + 197, 216, 5);
+      c.fillStyle = '#8fbd00';
+      c.fillRect(x + 119, y + 113, 4, 22);
+      c.fillRect(x + 24, y + 202, 216, 3);
+      const deposit = c.createLinearGradient(0, y + 175, 0, y + 197);
+      deposit.addColorStop(0, '#00000000');
+      deposit.addColorStop(1, '#bca90077');
+      c.fillStyle = deposit;
+      c.fillRect(x + 26, y + 175, 209, 22);
+      for (let k = 0; k < 18; k++) {
+        c.fillStyle = '#81890028';
+        c.fillRect(x + 28 + ((k * 71 + y) % 201), y + 37, 0.6 + (k % 3), 18 + ((k * 29 + x) % 120));
+      }
+    }
+  }
+  const map = texture(c);
+  map.colorSpace = T.NoColorSpace;
+  return sample(map, uv().mul(vec2(4, 8)));
+}
+const glazing = glazingDetails();
+
 function facade(type) {
   const c = artwork(512, 1024, 6.5),
     l = artwork(512, 1024, 6.5);
@@ -335,10 +405,10 @@ function facade(type) {
   const finish = artwork(512, 1024, 2);
   finish.fillStyle = '#00d122';
   finish.fillRect(0, 0, 512, 1024);
-  const shades = ['#244355', '#316075', '#2b3f54', '#426478', '#6d797d', '#303d44'];
+  const shades = ['#15536b', '#20565a', '#1b3454', '#16707b', '#735641', '#333b46'];
   const g = c.createLinearGradient(0, 0, 80, 1024);
   g.addColorStop(0, shades[type]);
-  g.addColorStop(0.38, '#96acb6');
+  g.addColorStop(0.38, ['#528293', '#5f8e8b', '#57738a', '#519899', '#b69874', '#818f9c'][type]);
   g.addColorStop(0.72, shades[type]);
   g.addColorStop(1, '#132132');
   c.fillStyle = g;
@@ -430,7 +500,7 @@ function facade(type) {
     }
     c.fillStyle = '#16232a';
     c.fillRect(0, y, 512, 2);
-    c.fillStyle = type % 2 ? '#c8c7bd' : '#a2b4c3';
+    c.fillStyle = ['#458296', '#c8c7bd', '#3e5266', '#287176', '#e0c29d', '#7d6e5c'][type];
     c.fillRect(0, y + 2, 512, type === 4 ? 8 : 2);
     if (type === 3 || type === 1) {
       c.fillStyle = '#182b3d88';
@@ -468,10 +538,13 @@ function facade(type) {
   return new T.MeshStandardNodeMaterial({
     color: 0xffffff,
     roughness: 0.94,
+    envMapIntensity: 0.44,
     metalness: [0.74, 0.56, 0.83, 0.66, 0.53, 0.76][type],
     colorNode: materialColor.mul(trim),
     emissiveNode: paneLight.mul(trim),
     vertexColors: true,
+    roughnessNode: materialRoughness.add(glazing.r.mul(0.63)).min(1),
+    metalnessNode: materialMetalness.mul(glazing.g),
     roughnessMap: properties,
     metalnessMap: properties,
     map: texture(c),
@@ -504,7 +577,9 @@ export function sign(text, ar, road = false) {
 }
 
 const sand = dunes();
-export const beach = lit(0xffffff, 0.96, 0, {
+export const beach = new T.MeshStandardNodeMaterial({
+  roughness: 0.96,
+  colorNode: materialColor.mul(dust.add(1)),
   vertexColors: true,
   map: sand,
   bumpMap: sand,

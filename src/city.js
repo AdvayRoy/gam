@@ -21,6 +21,7 @@ import {
 } from './core.js';
 import {
   wheelTrack,
+  sealant,
   paintStripe,
   speedSigns,
   shops,
@@ -170,7 +171,10 @@ function plantGeometry(name) {
       trunk.push(Number(part.name === 'bark'));
       vertices.push(position.getX(i), position.getY(i), position.getZ(i));
       normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-      const shade = 0.73 + 0.29 * Math.min(1, position.getY(i) / 9);
+      const height = position.getY(i);
+      const reach = Math.hypot(position.getX(i), position.getZ(i));
+      const shade =
+        part.name === 'bark' ? 0.89 : 0.64 + 0.39 * Math.min(1, height / 9) + 0.56 * Math.min(1, reach / 3);
       colors.push(tint.r * shade, tint.g * shade, tint.b * shade);
     }
   }
@@ -259,6 +263,28 @@ function road({ a, b, vertical, width }) {
     vertical ? length / 18 : w / 18,
   );
   for (const s of [-1, 1]) {
+    if (!bridge) {
+      const offset = s * (width - 1.82);
+      const patches = 5;
+      for (let i = 0; i < patches; i++) {
+        const phase = Math.sin(x * 0.93 + z * 0.31 + i * 4.17 + s * 3);
+        const along = (i - 2) * 39 + phase * 9;
+        const side = i === 2 || i === 4 ? offset : s * (4.3 + phase * 1.3);
+        put(
+          flat,
+          sealant,
+          0xc6bcb2,
+          x + (vertical ? side : along),
+          0.017,
+          z + (vertical ? along : side),
+          2.2 + phase * 0.71,
+          1,
+          10.5 + phase * 4.7,
+          (vertical ? 0 : PI / 2) + phase * 0.1 + (i % 2) * PI,
+          true,
+        );
+      }
+    }
     // A gritty drainage strip catches road dirt where tyres rarely run.
     strip(0x302f30, (width - 0.38) * s, 0, 0.57, length - 36, 0.018, stone);
     for (let j = -half + 23; j < half - 23; j += 31) {
@@ -331,10 +357,33 @@ function road({ a, b, vertical, width }) {
       );
     }
     const curb = width * s;
+    if (!bridge) {
+      for (const side of [-1, 1]) {
+        const at = s * crossing;
+        const ramp = side * (width + 0.61);
+        // Ribbed tactile strips at the kerb ramps and a recessed mortar edge.
+        strip(0x51483f, ramp, at, 0.85, 2.6, 0.027, stone);
+        strip(0xd19b52, ramp, at, 0.79, 2.52, 0.029, stone);
+        for (let k = -10; k <= 10; k++) strip(0xfad18a, ramp, at + k * 0.115, 0.68, 0.052, 0.033, stone);
+      }
+    }
     for (let j = -half + 18; j < half - 18; j += 3) {
       const dx = x + (vertical ? curb : j),
         dz = z + (vertical ? j : curb);
-      box(j % 2 ? 0xd3c4aa : 0x45413f, dx, 0.071, dz, vertical ? 0.27 : 3, 0.16, vertical ? 3 : 0.27, true);
+      box(
+        j % 2 ? 0xd3c4aa : 0x45413f,
+        dx,
+        0.071,
+        dz,
+        vertical ? 0.27 : 2.98,
+        0.16,
+        vertical ? 2.98 : 0.27,
+        true,
+      );
+      if (!bridge) {
+        strip(0x453d35, curb - s * 0.19, j, 0.12, 3, 0.022, stone);
+        strip(j % 2 ? 0xf3e7d6 : 0x76716a, curb - s * 0.109, j, 0.045, 2.96, 0.153, stone);
+      }
     }
     if (raisingDeck) {
       // Cast concrete parapet, sloped toe, two handrails and reflective studs.
@@ -429,11 +478,108 @@ const shop = [
   ['SAHIL', 'ساحل'],
 ].map((a) => sign(...a));
 const way = names.map((n, i) => sign(n, arabic[i], true));
+// The warm limestone apartments face the Gulf. Along the canal, offset
+// terraces open towards the basin. Office lift cores run through to the roof.
+function elevation(x, z, width, depth, base, height, style, variant, clad) {
+  if (style === 3 || style === 2 || height < 13) return;
+  const area = district(x, z);
+  const floors = Math.round(height / 3.32);
+  const pitch = height / floors;
+  const waterfront = (x === -57 || x === 297) && z > 0;
+  const residential = waterfront || area === 3 || area === 4;
+  const mid = base + height / 2;
+  for (const side of [-1, 1]) {
+    if (residential) {
+      const sideX = x + side * width * 0.5;
+      const rail = area === 3 ? 0x38565a : 0x244555;
+      // Shadow gaps beneath the slab edges stay legible at skyline distances.
+      for (let floor = 1; floor < floors; floor++) {
+        const level = base + pitch * floor;
+        const phase = floor * 0.31 + variant;
+        const reach = waterfront ? 2.31 + 0.87 * Math.sin(phase) : 1.91;
+        const length = depth * (waterfront ? 0.64 + 0.15 * Math.cos(phase) : 0.72);
+        const center = z + (depth - length) * 0.42 * side * Math.cos(phase * 0.5);
+        const lip = sideX + side * reach;
+        box(clad, sideX + (side * reach) / 2, level, center, reach + 0.18, 0.31, length);
+        box(rail, lip, level + 0.64, center, 0.11, 0.98, length);
+        box(0xc8bda8, lip, level + 1.16, center, 0.15, 0.067, length, true);
+        for (const end of [-1, 1]) {
+          box(
+            rail,
+            sideX + (side * reach) / 2,
+            level + 0.64,
+            center + (end * length) / 2,
+            reach,
+            1,
+            0.1,
+            true,
+          );
+        }
+        if (floor < 10) {
+          for (let u = -length / 2; u < length / 2; u += 2.25)
+            box(0x121d26, lip + side * 0.067, level + 0.65, center + u, 0.07, 1, 0.052, true);
+        }
+      }
+      // Perforated service towers frame the glazed stair landings.
+      const shaft = x + width * 0.25 * side;
+      const front = z + (side * depth) / 2;
+      box(clad, shaft, mid, front, width * 0.24, height, 2.64);
+      put(
+        cube,
+        louvres,
+        0x786d5c,
+        shaft,
+        mid,
+        front + side * 1.33,
+        width * 0.17,
+        height - 1,
+        0.12,
+        0,
+        false,
+        2,
+        floors,
+      );
+      for (let k = -2; k <= 2; k++)
+        box(clad, shaft + k * width * 0.034, mid, front + side * 1.48, 0.13, height, 0.38);
+    } else {
+      const finish = [0x88715a, 0xc9c6b9, 0x445663, 0x9eaaac][variant % 4];
+      const fins = variant % 2 ? 10 : 6;
+      for (let k = 0; k <= fins; k++) {
+        const along = k / fins - 0.5;
+        const projection = 0.86 + 0.68 * Math.cos(2 * PI * along + variant);
+        box(finish, x + (side * width) / 2, mid, z + along * depth, 1.3 + projection, height, 0.28);
+        box(finish, x + along * width, mid, z + (side * depth) / 2, 0.27, height, projection + 0.72);
+      }
+      for (let f = 2 + (variant % 3); f < floors; f += 3 + (variant % 4)) {
+        const level = base + pitch * f;
+        box(finish, x, level, z + (side * depth) / 2, width + 1.3, 0.31, 1.51);
+        box(finish, x + (side * width) / 2, level, z, 1.47, 0.31, depth + 1.31);
+      }
+    }
+  }
+}
+
+// Visible above the far skyline and from the cinematic camera.
+function roofPlant(x, z, width, depth, h, variant) {
+  const lift = 3.7 + variant * 0.56;
+  const core = x + width * 0.09;
+  put(cube, louvres, 0x788388, core, h + lift / 2, z, width * 0.26, lift, depth * 0.56, 0, false, 5, 2);
+  box(0xd1ccc1, core, h + lift, z, width * 0.27, 0.28, depth * 0.57);
+  for (let j = -1; j <= 1; j++) {
+    const row = z + j * 5.4;
+    const unit = x - width * 0.17;
+    box(0xb1ac9d, unit, h + 1.3, row, 5.2, 2.6, 4.8);
+    put(pole, stone, 0x43484a, unit, h + 2.74, row, 4.1, 0.46, 4.1);
+    for (let i = 0; i < 5; i++)
+      put(cube, stone, 0x939088, unit, h + 3, row, 3.7, 0.07, 0.18, (i * PI) / 5, true);
+  }
+}
+
 function tower(x, z, w, d, h, type, style) {
   const material = glass[type],
     clad = pick(type === 4 ? [0xe3c094, 0xe7c9a3, 0xdac29b] : [sand, 0xece5d6, 0xb2b9bc, 0xd6ccc3]);
   const podium = style === 4 ? 4.4 : 7;
-  const tint = pick([0xe0ebef, 0xf9e1ca, 0xffffff, 0xb9d7df]);
+  const tint = pick([0x9ad6d3, 0xe1b795, 0xe8eff0, 0x85bed8]);
   const form = style === 2 ? round : cube;
   // Recess the coarse caster behind the detailed facade to avoid
   // self-shadowing the sunlit face. Build stepped towers in sections.
@@ -481,7 +627,12 @@ function tower(x, z, w, d, h, type, style) {
     const crownWidth = (w - 5) * (0.81 - variant * 0.026);
     const crownDepth = (d - 5) * (0.81 - variant * 0.026);
     for (let i = 0; i < 14; i++) {
-      const rise = 4 + 2 * i;
+      const rise =
+        variant % 3 === 0
+          ? 4 + 2 * i
+          : variant % 3 === 1
+            ? 7 + 19 * Math.sin(((i + 0.5) * PI) / 14)
+            : 4 + 0.42 * Math.abs(i - 6.5) ** 2;
       const xPos = x + crownWidth * ((i + 0.5) / 14 - 0.5);
       box(clad, xPos, h + rise * 0.5, z, 0.56, rise, crownDepth * 0.76);
       box(0xffddb0, xPos, h + rise, z, crownWidth / 14, 0.25, crownDepth * 0.76, false, trim);
@@ -548,23 +699,8 @@ function tower(x, z, w, d, h, type, style) {
           box(clad, x + width * 0.5 * s, top + y * 0.5, z + depth * j, 1.36, y + 2, 1.15);
       }
     }
-    // On the waterfront, deep terraced wings alternate with narrower
-    // private decks. A continuous dark reveal sits beneath the coping.
-    if (style === 0 && x === 297 && z > 0) {
-      for (let floor = 1; floor * 3.32 < y; floor++) {
-        const level = top + floor * 3.32;
-        const reach = 1.65 + 0.89 * Math.sin(floor * 0.41 + variant);
-        const length = depth * (0.71 + 0.11 * Math.sin(floor * 0.32));
-        const center = z + depth * 0.08 * Math.cos(floor * 0.32);
-        const lip = x - width * 0.5 - reach;
-        box(0xe3d6be, lip + reach * 0.5, level, center, reach + 0.12, 0.29, length);
-        box(0x1e303b, lip + 0.05, level + 0.63, center, 0.095, 0.93, length);
-        box(0xa39e91, lip, level + 1.12, center, 0.12, 0.07, length);
-        for (const side of [-1, 1])
-          box(0x425b63, lip + reach * 0.5, level + 0.62, center + side * length * 0.5, reach, 0.95, 0.11);
-      }
-    }
-    if (style === 0 && h > 77 && variant % 2 === 0 && !(x === 297 && z > 0)) {
+    elevation(x, z, width, depth, top, y, style, variant, clad);
+    if (style === 0 && h > 77 && variant % 2 === 0 && z < 0) {
       // Offset loggias interrupt the corner shafts every two storeys.
       for (const side of [-1, 1]) {
         const exterior = x + side * (width * 0.5 + 1.11);
@@ -681,7 +817,8 @@ function tower(x, z, w, d, h, type, style) {
     }
     top += y;
   }
-  if (h > 80) {
+  if (style === 0 || style === 4) roofPlant(x, z, w - 5, d - 5, h + (h > 55 ? 2.12 : 0.5), variant);
+  if (h > 80 && style !== 0 && style !== 4) {
     put(form, material, 0xcedeec, x, h + 2, z, w * 0.52, 5, d * 0.51, 0, false, 1, 0.06);
     if (style === 2 || style === 1) {
       put(pole, stone, white, x, h + 9, z, 0.58, 26, 0.58);
@@ -861,6 +998,17 @@ function cityBlocks() {
             : ribbon
               ? 3
               : Math.floor(rand() * (px === -57 || h < 92 ? 3 : 4));
+          // Keep the twist on the Marina landmark. Leave a lower opening
+          // between the podiums and the tall office blocks behind the quay.
+          let profile = towerStyle;
+          if (gate) profile = 0;
+          else if (px === 297 && pz > 0) profile = pz === 135 ? 2 : pz === 405 ? 1 : 0;
+          else if (px === -57 && pz > 0) profile = pz === 211 ? 2 : pz === 135 ? 1 : 0;
+          else if (towerStyle === 3 && !ribbon) profile = i === 0 ? 2 : 1;
+          let skylineHeight = h;
+          if (px === 297 && pz === 211) skylineHeight = 48;
+          if (px === 360 && pz === 211) skylineHeight = 92;
+          if (px === 297 && pz === 329) skylineHeight = 67;
           tower(
             px,
             pz,
@@ -880,9 +1028,9 @@ function cityBlocks() {
                     : 17
                   : ribbon
                     ? 208
-                    : h,
+                    : skylineHeight,
             gate ? 2 : towerType,
-            gate ? 0 : towerStyle,
+            profile,
           );
         }
     }
@@ -1153,6 +1301,23 @@ function coast() {
     if (Math.abs(z - 270) < 26) continue;
     box(bronze, 49, 0, z, 28, 0.365, 2.3);
     hit(49, z, 28, 2.3);
+    for (let plank = 0; plank < 13; plank++) {
+      const center = z + (plank - 6) * 0.173;
+      box([0xa16c46, 0xa87552, 0x955f42][plank % 3], 49, 0.2, center, 28, 0.036, 0.163, true);
+    }
+    for (const side of [-1, 1]) {
+      const edge = z + side * 1.15;
+      box(0x2d3537, 49, -0.05, edge, 28, 0.29, 0.12);
+      for (let k = 0; k < 4; k++) {
+        const cleat = 40 + 6 * k;
+        for (const dir of [-1, 1])
+          box(grey, cleat + dir * 0.065, 0.28, edge - side * 0.2, 0.048, 0.13, 0.052, true);
+        box(0xbcc0be, cleat, 0.36, edge - side * 0.2, 0.4, 0.045, 0.06, true);
+        put(pole, stone, white, cleat, -0.18, edge + 0.18 * side, 0.25, 0.81, 0.25, 0, true);
+        for (const y of [-0.51, 0.15])
+          put(pole, stone, 0x274362, cleat, y, edge + 0.18 * side, 0.26, 0.09, 0.26, 0, true);
+      }
+    }
     const yacht = add(scene, model('yacht'), 48 + rand() * 9, -0.54, z + 6);
     yacht.scale.setScalar(0.91 + 0.17 * Math.cos(z * 0.14));
     for (const side of [-1, 1]) {
@@ -1308,7 +1473,7 @@ export function buildCity() {
   for (const segment of routes) road(segment);
   bakeStreets();
   flush();
-  buildSkyline(lamps);
+  buildSkyline(lamps, palms, lightAtlas);
 }
 export function updateCity(p, t, detail) {
   for (const { instance, near, far, nearLimit } of plantGroups) {
@@ -1388,11 +1553,11 @@ function radial(tint, opacity, additive = false) {
 const shade = radial(0x070911, 0.59);
 const lamps = [];
 const lampGlow = radial(0xffffff, 0, true);
-const grounding = canvas(2048);
+const grounding = canvas(4096);
 grounding.fillStyle = 'white';
-grounding.fillRect(0, 0, 2048, 2048);
-grounding.translate(1024, 1024);
-grounding.scale(1.6, 1.6);
+grounding.fillRect(0, 0, 4096, 4096);
+grounding.translate(2048, 2048);
+grounding.scale(3.2, 3.2);
 const footprint = canvas(128);
 footprint.filter = 'blur(12px)';
 footprint.fillStyle = '#000000bc';
@@ -1655,6 +1820,19 @@ function horizon() {
       const h = 8 + rand() * 36;
       skylineBlock(681 + j * 72, -491 + i * 76, h, pick([0xe7c69c, 0xaaa297, 0xacc3c1]));
     }
+  // Inland service roads, ochre pavement and ranks of small apartment
+  // blocks are visible looking north from the Downtown flyover.
+  for (const side of [-1, 1]) {
+    for (let column = 0; column < 10; column++) {
+      const lane = -192 + 78 * column;
+      box(0x484848, lane, -0.042, side * 793, 14, 0.05, 368, false, outerStone);
+      for (let row = 0; row < 5; row++) {
+        const street = side * (606 + 72 * row);
+        box(0x4d4946, lane + 39, -0.04, street, 78, 0.052, 10, false, outerStone);
+        if (row !== 1) box(0xb79f80, lane + 39, 0.72, street + side * 34, 59, 1.66, 57, false, outerStone);
+      }
+    }
+  }
   // Coastal hotel clusters and the inland city behind the central towers.
   for (const side of [-1, 1]) {
     for (let row = 0; row < 3; row++) {

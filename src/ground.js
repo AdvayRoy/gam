@@ -53,7 +53,7 @@ export function roadFinish(wear) {
       const field = data[i] - 128;
       const chip = Math.max(0, field - 24) * 0.23;
       const pinhole = random() < 0.024 ? 19 : 0;
-      const v = 55 + (stains[j] - 54) * 0.4 + field * 0.16 + chip + (random() - 0.5) * 21 - pinhole;
+      const v = 55 + (stains[j] - 54) * 0.22 + field * 0.115 + chip + (random() - 0.5) * 21 - pinhole;
       data[i] = v;
       data[i + 1] = v + 1;
       data[i + 2] = v + 4 - chip * 0.15;
@@ -199,4 +199,63 @@ export function aggregate() {
   map.repeat.setScalar(8);
   map.anisotropy = 8;
   return map;
+}
+
+// A long patch of utility trench repairs. The loose binder, branching
+// sealant and sand specks share one alpha texture so the pavement shows through.
+export function repairs() {
+  const c = canvas(1024, 4096);
+  c.lineJoin = c.lineCap = 'round';
+  function seam(x, y, length, heading, width, branching) {
+    const path = new Path2D();
+    path.moveTo(x, y);
+    let angle = heading;
+    for (let k = 0; k < length; k += 7) {
+      angle += (random() - 0.5) * 0.73 + (heading - angle) * 0.18;
+      x += Math.sin(angle) * 7 + random() * 4 - 2;
+      y += Math.cos(angle) * 7;
+      path.lineTo(x, y);
+      if (branching && random() < 0.035)
+        seam(x, y, 35 + random() * 196, angle + (random() < 0.5 ? -1 : 1), width * 0.27, false);
+    }
+    for (const [scale, tint] of [
+      [2.6, '#00000021'],
+      [1.48, '#afa59839'],
+      [1, '#141214af'],
+      [0.4, '#050405bc'],
+    ]) {
+      c.lineWidth = width * scale;
+      c.strokeStyle = tint;
+      c.stroke(path);
+    }
+  }
+  seam(420, 190, 3040, 0.03, 9, true);
+  seam(704, 1384, 1472, -0.04, 4, true);
+  for (let i = 0; i < 65; i++) {
+    const x = 256 + random() * 512,
+      y = 210 + random() * 3620;
+    const wash = c.createRadialGradient(x, y, 0, x, y, 120);
+    wash.addColorStop(0, i % 3 ? '#14121628' : '#b39e8022');
+    wash.addColorStop(1, '#19151600');
+    c.fillStyle = wash;
+    c.fillRect(x - 120, y - 120, 240, 240);
+    c.fillStyle = i % 3 ? '#19191b70' : '#cebda166';
+    for (let j = 0; j < 52; j++) {
+      const offset = random() * random() * 120;
+      c.fillRect(x + offset * Math.sin(j), y + offset * Math.cos(j), random() * 5, random() * 4);
+    }
+  }
+  // Fade the decal at the cut edges, including any long fracture branches.
+  c.globalCompositeOperation = 'destination-in';
+  for (const gradient of [c.createLinearGradient(0, 0, 1024, 0), c.createLinearGradient(0, 0, 0, 4096)]) {
+    gradient.addColorStop(0, '#0000');
+    gradient.addColorStop(0.12, '#000');
+    gradient.addColorStop(0.88, '#000');
+    gradient.addColorStop(1, '#0000');
+    c.fillStyle = gradient;
+    c.fillRect(0, 0, 1024, 4096);
+  }
+  const t = texture(c, false);
+  t.anisotropy = 16;
+  return t;
 }

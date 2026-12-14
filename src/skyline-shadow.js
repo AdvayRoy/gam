@@ -72,11 +72,11 @@ for (const distance of [13, 28, 47, 70, 99, 135, 181, 240, 316]) {
   obstruction = max(obstruction, cover.mul(1 - distance / 480));
 }
 const grazing = eye.dot(normalWorld).abs().oneMinus().pow(3);
-const sky = mix(vec3(0.59, 0.69, 0.76), vec3(0.12, 0.32, 0.56), reflected.y.smoothstep(0, 0.62));
+const sky = mix(vec3(0.35, 0.58, 0.68), vec3(0.045, 0.19, 0.37), reflected.y.smoothstep(0, 0.62));
 const reflectedSky = sky
   .mul(obstruction.mul(0.94).oneMinus())
   .mul(reflected.y.smoothstep(-0.21, 0.04))
-  .mul(grazing.mul(0.54).add(0.26))
+  .mul(grazing.mul(0.49).add(0.21))
   .mul(materialMetalness)
   .mul(daylight);
 // The facade maps contain 16 bays and 32 floors. Trace through each pane

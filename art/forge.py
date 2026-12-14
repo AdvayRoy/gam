@@ -116,6 +116,14 @@ def coach(name, height, tail, nose, waist):
                       for z,w,h in [(-.773,.045,.031),(-.727,.109,.063),
                                     (-.625,.134,.073),(-.553,.12,.066)]],smooth=True)
         box('mirror',s*1.12,waist+.054,-.551,.177,.088,.008,.003)
+        # Mirror indicator, window channel and recessed door pull.
+        rod('white',(s*1.238,waist+.045,-.644),(s*1.24,waist+.045,-.558),.004,6)
+        rod('rubber',(s*.907,waist-.045,-.943),(s*.909,waist-.045,1.319),.013,8)
+        rod('alloy',(s*.921,waist-.049,-.938),(s*.923,waist-.049,1.316),.004,8)
+        box('carbon',s*1.009,waist-.162,.47,.027,.056,.211,.012)
+        box('alloy',s*1.026,waist-.154,.472,.018,.021,.166,.008)
+        for i in range(5):
+            rod('brake',(s*1.022,.218,-.94+.39*i),(s*1.029,.218,-.94+.39*i),.008,6)
         for z in [-1.45,1.45]:
             rod('rubber',(s*.93,.382,z),(s*1.069,.382,z),.411,64)
             # Roll a narrow painted lip over each wheel well.
@@ -163,7 +171,14 @@ def coach(name, height, tail, nose, waist):
                             (s*x2,nose+dy,blade(x2)-.015),.008,6)
         for x in [.592,.721]:
             rod('steel',(s*x,nose-.122,blade(x)),(s*x,nose-.122,blade(x)-.021),.031,14)
-            rod('white',(s*x,nose-.122,blade(x)-.021),(s*x,nose-.122,blade(x)-.025),.02,12)
+            # Domed lens, annular reflector and six individual light emitters.
+            loft('glass',[[(s*x+r*cos(i*tau/20),nose-.122+r*sin(i*tau/20),blade(x)-dz)
+                            for i in range(20)] for r,dz in [(.027,.021),(.025,.027),(.015,.031)]],smooth=True)
+            for j in range(6):
+                a = j*tau/6
+                px,py=s*x+.021*cos(a),nose-.122+.021*sin(a)
+                rod('white',(px,py,blade(x)-.029),(px,py,blade(x)-.032),.0045,6)
+            rod('white',(s*x,nose-.122,blade(x)-.03),(s*x,nose-.122,blade(x)-.033),.012,16)
         # Recessed grille surround and fine internal vanes that run
         # parallel to the deck. Avoid trim poking through the bonnet.
         for j in range(10):
@@ -171,7 +186,7 @@ def coach(name, height, tail, nose, waist):
             rod('brake',(s*x,.248,nose_z(x)-.006),
                 (s*x,nose-.186,nose_z(x)-.006),.004,5)
         loft('paint',[[(s*x,nose+y,nose_z(x)+dz) for y,dz in
-                [(-.051,-.021),(-.079,-.032),(-.106,.03),(-.14,.228),(.021,.231)]]
+                [(-.051,-.021),(-.079,-.032),(-.106,.03),(-.14,.228),(-.013,.206)]]
                 for x in [.454,.61,.73,.802,.891,.934]],.013,True)
         # Recessed continuous light guide follows the compound curve of the boot.
         def blade_point(t,dy=0,dz=0):
@@ -220,6 +235,15 @@ def coach(name, height, tail, nose, waist):
             pipe('steel',[(2.32,.072),(2.393,.076),(2.403,.075),(2.406,.07),
                           (2.4,.066),(2.367,.065)])
             rod('rubber',(x,.31,2.338),(x,.31,2.375),.066,28)
+            pipe('brake',[(2.376,.065),(2.382,.062),(2.382,.058),(2.376,.057)])
+            rod('rubber',(x,.31,2.376),(x,.31,2.384),.056,28)
+        # Diffuser guide vanes follow the upturned trailing edge.
+        for i in range(3):
+            inner = .09 + .142*i
+            loft('carbon',[[(s*(inner+dx),y,z) for y,z in
+                [(.109,2.13),(.087,2.389),(.112,2.462),(.229,2.432),(.22,2.148)]]
+                for dx in [-.008,.008]],.003)
+            rod('alloy',(s*inner,.127,2.461),(s*inner,.212,2.44),.002,5)
         # Black mesh inside the two angled brake cooling ducts.
         for j in range(4):
             for k in range(12):
@@ -274,8 +298,10 @@ def coach(name, height, tail, nose, waist):
     box('steel',0,tail-.193,2.369,.119,.036,.011,.004)
     box('rubber',0,tail-.192,2.375,.067,.02,.01)
     box('red',0,.274,2.361,.186,.026,.015)
-    for i in range(-3,4):
-        box('rubber',i*.131,.19,2.354,.018,.12,.166,.006)
+    for i in range(-8,9):
+        box('rubber',i*.01,.274,2.37,.002,.026,.003)
+    for i in [-1,1]:
+        box('ivory',i*.166,.618,2.368,.064,.009,.009,.003)
     if name in ['sol','riva']:
         for i in range(8):
             z = rear+.18+i*.105
@@ -284,13 +310,20 @@ def coach(name, height, tail, nose, waist):
                 box('carbon',s*.309,y,z,.576,.023,.079,.009)
             box('paint',0,y,z,.051,.033,.115,.006)
         for s in [-1,1]:
-            box('carbon',s*.566,tail+.035,2.068,.049,.19,.14,.015)
+            loft('carbon',[[(s*(.566+dx),tail+y,z) for y,z in
+                 [(-.029,2.013),(.009,1.977),(.143,2.072),(.148,2.14),(.043,2.13),(-.023,2.185)]]
+                 for dx in [-.021,.021]],.005)
+            box('carbon',s*.566,tail+.005,2.072,.095,.025,.219,.009)
+            for z in [1.998,2.153]:
+                rod('steel',(s*.597,tail+.016,z),(s*.597,tail+.022,z),.006,6)
         loft('carbon',[[(x,tail+y+.045*x*x,z) for z,y in
               [(1.954,.13),(1.968,.157),(2.142,.164),(2.215,.194),(2.21,.158),(2.042,.118)]]
               for x in [-1,-.78,-.49,0,.49,.78,1]],.006)
         for side in [-1,1]:
             box('carbon',side*.992,tail+.202,2.099,.017,.142,.345,.006)
             box('paint',side*1.002,tail+.223,2.09,.009,.015,.285)
+            for z in [2.02,2.166]:
+                rod('steel',(side*.999,tail+.19,z),(side*1.006,tail+.19,z),.006,6)
     else:
         box('red',0,top-.092,rear+.04,.64,.026,.045)
         for s in [-1,1]:
@@ -433,7 +466,7 @@ for s in [-1,1]:
     for i in range(5):
         box('rubber',s*.717,.81+i*.016,-.648,.146,.007,.04)
 box('carbon',0,.562,-.11,.265,.266,1.13,.043)
-box('carbon',.117,.949,-.805,.365,.229,.055,.021)
+box('carbon',.117,1.012,-.805,.365,.229,.055,.021)
 for s in [-1,1]:
     # Turbine vents with radial aluminium vanes.
     for x in [s*.721,.117+s*.245]:
@@ -456,6 +489,15 @@ for s in [-1,1]:
         box('alloy',x,.804,-.604,.009,.0018,.002)
     rod('steel',(s*.838,.75,-.592),(s*.783,.752,-.421),.012,12)
     rod('leather',(s*.795,.748,-.418),(s*.837,.713,-.273),.024,14)
+# Knurled console switches with an index stripe and an inset rim.
+for x in [-.106,0,.106]:
+    rod('alloy',(x,.705,-.607),(x,.705,-.565),.028,24)
+    rod('carbon',(x,.705,-.566),(x,.705,-.561),.024,24)
+    for i in range(20):
+        a = i*tau/20
+        dx,dy=.028*cos(a),.028*sin(a)
+        rod('steel',(x+dx,.705+dy,-.584),(x+dx,.705+dy,-.565),.0014,4)
+    box('ivory',x,.723,-.56,.002,.011,.001)
 save('cockpit')
 
 # Shaped driving gloves, thumb gussets, knuckles, stitching and
@@ -541,13 +583,30 @@ for s in [-1,1]:
     lathe('skin',s*.091,.002,[(-.052,.009,.013),(-.042,.014,.018),
                              (-.01,.017,.021),(.006,.008,.013)],12,True)
     rod('hair',(s*.091,.043,-.038),(s*.09,-.028,-.028),.014,8,.005)
-    box('glass',s*.046,-.014,-.101,.077,.041,.013,.006)
-    rod('steel',(s*.005,.001,-.109),(s*.086,.002,-.105),.0026)
-    rod('steel',(s*.086,-.004,-.106),(s*.101,-.007,.014),.003)
-rod('steel',(-.019,-.009,-.111),(.019,-.009,-.111),.0025)
-rod('skin',(0,.006,-.089),(0,-.051,-.126),.011,9,.014)
-rod('hair',(-.022,-.081,-.102),(.022,-.081,-.102),.0018)
+    # Brow arch, inset iris and a narrow upper lid.
+    rod('hair',(s*.012,.009,-.102),(s*.047,.015,-.091),.004,7,.005)
+    rod('hair',(s*.047,.015,-.091),(s*.067,.006,-.072),.005,7,.002)
+    rod('ivory',(s*.019,-.013,-.097),(s*.051,-.013,-.084),.006,10,.005)
+    rod('hair',(s*.034,-.013,-.095),(s*.035,-.013,-.099),.005,10)
+    rod('hair',(s*.019,-.008,-.099),(s*.052,-.008,-.086),.0015,6)
+    rod('skin',(s*.01,-.05,-.116),(s*.017,-.053,-.102),.008,9,.006)
+    rod('hair',(s*.007,-.055,-.118),(s*.013,-.055,-.114),.0018,6)
+    rod('skin',(0,-.077,-.105),(s*.022,-.08,-.1),.004,10,.0015)
+    rod('skin',(0,-.085,-.104),(s*.022,-.08,-.1),.004,10,.0015)
+    rod('hair',(0,-.081,-.106),(s*.022,-.08,-.101),.001,6)
+portrait([(-.058,.008,.008,-.109),(-.049,.014,.013,-.116),
+          (-.037,.012,.013,-.109),(.007,.009,.008,-.096)],'skin')
 save('head')
+
+# Taper the lenses back to follow the shape of the temples.
+for s in [-1,1]:
+    loft('glass',[[(s*x,y,z+dz) for y,dz in [(.003,0),(-.034,.006),(-.034,.01),(.003,.006)]]
+         for x,z in [(.009,-.119),(.032,-.116),(.065,-.109),(.085,-.094)]],.002)
+    rod('steel',(s*.009,.003,-.119),(s*.065,.003,-.109),.0024)
+    rod('steel',(s*.065,.003,-.109),(s*.085,.003,-.094),.0024)
+    rod('steel',(s*.085,-.004,-.093),(s*.101,-.007,.014),.003)
+rod('steel',(-.015,-.009,-.118),(.015,-.009,-.118),.0025)
+save('shades')
 
 # Interchangeable street silhouettes share the portrait and skeleton.
 lathe('shirt',0,.002,[(.04,.107,.126),(.057,.108,.127),(.119,.086,.094),
@@ -595,6 +654,11 @@ save('hand')
 cloth('jeans',[(.091,.078,.091,0),(.054,.096,.108,.008),(-.012,.1,.113,.009),
               (-.093,.089,.104,0),(-.21,.08,.09,-.012),(-.313,.07,.079,-.021),
               (-.362,.069,.074,-.025),(-.408,.065,.064,-.022)])
+# Folded pocket hem and double-stitched trouser seam.
+for side in [-1,1]:
+    rod('jeans',(side*.098,-.019,.003),(side*.08,-.207,-.008),.003,6)
+    rod('jeans',(side*.08,-.207,-.008),(side*.069,-.365,-.021),.003,6)
+    rod('jeans',(0,-.102,.113),(side*.051,-.087,.091),.003,6)
 save('thigh')
 cloth('jeans',[(.04,.065,.068,0),(-.016,.066,.066,0),(-.051,.065,.064,.01),
               (-.12,.064,.072,.027),(-.222,.054,.06,.027),(-.302,.047,.052,.018),

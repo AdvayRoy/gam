@@ -1,6 +1,6 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cubeTexture, dot, normalView, positionViewDirection, uniform } from 'three/tsl';
-import { T, V, mesh, basic, paintFlakes } from './core.js';
+import { T, V, mesh, basic, texture, paintFlakes } from './core.js';
 import { dome, weather } from './weather.js';
 import { glass } from './surfaces.js';
 
@@ -24,7 +24,9 @@ const windows = new T.MeshLambertMaterial({
 });
 const fill = new T.HemisphereLight(0xd8edff, 0x62534d);
 const glow = basic(0xffd7ad);
-export function buildSkyline(lamps) {
+const road = new T.MeshLambertMaterial({ color: 0x35363a });
+const reflectedTrees = basic(0x202716);
+export function buildSkyline(lamps, palms, lightAtlas) {
   mesh(skyline, mergeGeometries(towers), windows);
   towers.length = 0;
   skyline.add(fill);
@@ -32,7 +34,17 @@ export function buildSkyline(lamps) {
   const matrix = new T.Matrix4();
   lamps.forEach(({ x, z, height }, i) => lights.setMatrixAt(i, matrix.makeTranslation(x, height, z)));
   skyline.add(lights);
-  mesh(skyline, new T.PlaneGeometry(1800, 1800), basic(0x363337), 0, -0.02, 0).rotation.x = -Math.PI / 2;
+  // Only the silhouette of each canopy survives the curved clear coat.
+  const crowns = new T.InstancedMesh(new T.IcosahedronGeometry(1), reflectedTrees, palms.length);
+  const stems = new T.InstancedMesh(new T.CylinderGeometry(0.2, 0.31, 6.4, 5), reflectedTrees, palms.length);
+  palms.forEach(({ x, z, s }, i) => {
+    crowns.setMatrixAt(i, matrix.makeScale(3.7 * s, 1.68 * s, 3.7 * s).setPosition(x, 6.83 * s, z));
+    stems.setMatrixAt(i, matrix.makeScale(s, s, s).setPosition(x, 3.2 * s, z));
+  });
+  skyline.add(crowns, stems);
+  const floor = new T.PlaneGeometry(1280, 1280);
+  road.lightMap = texture(lightAtlas, false);
+  mesh(skyline, floor, road, 0, -0.02, 0).rotation.x = -Math.PI / 2;
 }
 
 const reflection = cubeTexture(target.texture).rgb;
@@ -51,6 +63,7 @@ const glazing = new T.MeshStandardNodeMaterial({
   color: 0x071421,
   metalness: 0.48,
   roughness: 0.15,
+  roughnessMap: paintFlakes,
   envMapIntensity: 0.16,
 });
 glazing.emissiveNode = reflection.mul(grazing.mul(0.74).add(0.25)).mul(strength);
@@ -92,6 +105,9 @@ export function reflectCar(renderer, game, enabled) {
   lastHour = weather.hour;
   const n = weather.night;
   fill.intensity = 2.15 - 2.01 * n;
+  road.color.set(0x414145);
+  road.lightMapIntensity = 0.15 + 2.5 * n;
+  reflectedTrees.color.set(0x293421).multiplyScalar(1 - 0.89 * n);
   windows.emissiveIntensity = 0.035 + n * 1.9;
   glow.color.set(0xffc17c).multiplyScalar(1 + n * 8);
   strength.value = 0.78 + 0.02 * n;

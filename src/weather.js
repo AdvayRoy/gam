@@ -43,7 +43,8 @@ function noise() {
 }
 const field = noise();
 function environment() {
-  const c = canvas(1024, 512);
+  const c = canvas(4096, 2048);
+  c.scale(4, 4);
   const g = c.createLinearGradient(0, 0, 0, 512);
   for (const [p, v] of [
     [0, '#305583'],
@@ -66,6 +67,10 @@ function environment() {
     for (let y = 257 - h; y < 256; y += 5) {
       c.fillStyle = 'rgba(215,235,255,.24)';
       c.fillRect(x + 3, y, w - 3, 1);
+      for (let bay = 4; bay < w - 1; bay += 3.5) {
+        c.fillStyle = Math.sin(bay * 22 + y * 17) > 0.43 ? '#cfc09f80' : '#18273955';
+        c.fillRect(x + bay, y + 1.25, 2.75, 3.25);
+      }
     }
   }
   const t = texture(c, false);
@@ -109,13 +114,17 @@ function skyColor(dir) {
   const grad = blend(horizon, azure, altitude.mul(2.45).clamp(0, 1).pow(0.67));
   const coord = dir.xz.div(altitude.add(0.055)).mul(vec2(0.075, 0.14)).add(time.mul(0.00061));
   const cloudDetail = sample(field, coord.mul(4.8).add(0.29)).r;
+  const cirrus = sample(field, coord.mul(vec2(6.9, 19.8)).sub(time.mul(0.0014))).r;
   const cloud = sample(field, coord)
-    .r.mul(0.78)
-    .add(cloudDetail.mul(0.22))
+    .r.mul(0.67)
+    .add(cloudDetail.mul(0.25))
+    .add(cirrus.mul(0.08))
     .smoothstep(0.47, 0.7)
     .mul(clouds)
     .mul(altitude.smoothstep(0.02, 0.24));
-  return blend(grad, horizon.mul(1.33), cloud).add(
+  const edge = cloudDetail.smoothstep(0.43, 0.69).mul(pow(d, 6));
+  const sunlit = horizon.mul(1.21).add(glow.mul(edge.mul(1.24)));
+  return blend(grad, sunlit, cloud).add(
     glow.mul(
       pow(d, 20)
         .mul(0.68)
@@ -152,15 +161,36 @@ const uv = positionWorld.xz.mul(vec2(0.064, 0.29));
 const wave = sample(field, uv.add(vec2(time.mul(0.026), time.mul(0.042)))).r.sub(0.5);
 const ripple = sample(field, uv.mul(3.8).sub(time.mul(0.05))).r.sub(0.5);
 const wind = sample(field, uv.mul(vec2(2.4, 7.8)).add(time.mul(0.071))).r.sub(0.5);
+// Intersecting wind trains in metres. Use the derivative of each wave
+// for the highlights and the same slope for the reflected skyline.
+const waterXZ = positionWorld.xz;
+const swell = waterXZ.dot(vec2(0.81, 1.72)).add(time.mul(1.31)).add(wave).cos();
+const cross = waterXZ.dot(vec2(-2.7, 0.88)).sub(time.mul(2.5)).add(ripple).cos();
+const capillary = sample(field, waterXZ.mul(vec2(0.82, 2.3)).sub(time.mul(0.058))).r.sub(0.5);
 const seaNormal = normalize(
-  vec3(ripple.mul(0.39).add(wind.mul(0.12)), 1, wave.mul(0.47).add(wind.mul(0.21))),
+  vec3(
+    ripple.mul(0.34).add(wind.mul(0.1)).add(swell.mul(0.021)).sub(cross.mul(0.032)),
+    1,
+    wave.mul(0.37).add(wind.mul(0.21)).add(swell.mul(0.046)).add(cross.mul(0.011)).add(capillary.mul(0.18)),
+  ),
 );
 const reflection = reflect(ray, seaNormal);
 const glint = reflection.dot(solar).clamp(0, 1);
 const shine = pow(glint, 660).mul(6).add(pow(glint, 91).mul(0.43));
 const aqua = uniform(color(0x00888f));
+// In the Marina the two vertical quay walls block incident skylight.
+const quayDistance = positionWorld.x.sub(120).abs().negate().add(84);
+const sheltered = positionWorld.z.sub(270).abs().smoothstep(211, 241).oneMinus();
+const deepWater = quayDistance.smoothstep(0, 16);
+const quayShade = blend(
+  float(1),
+  deepWater.mul(0.58).add(0.42),
+  sheltered.mul(quayDistance.smoothstep(-4, 0)),
+);
+const current = sample(field, waterXZ.mul(0.0046).add(wave.mul(0.02))).r;
+const scattering = aqua.mul(quayShade).mul(current.mul(0.46).add(0.74));
 seaMat.colorNode = blend(
-  aqua.mul(wave.add(0.68).add(wind.mul(0.36))),
+  scattering.mul(wave.add(0.68).add(wind.mul(0.36))),
   skyColor(reflection),
   float(1).sub(ray.y.abs()).pow(5).mul(0.6),
 ).add(glow.mul(shine));
@@ -183,7 +213,7 @@ const foam = shore
   .mul(coastMask)
   .mul(breaker)
   .mul(ripple.add(0.54))
-  .mul(0.72);
+  .mul(capillary.add(0.54).smoothstep(0.31, 0.61));
 const shallows = shore.abs().smoothstep(0, 17).oneMinus().mul(coastMask);
 const shoal = aqua.mul(vec3(0.84, 1.62, 1.32)).mul(ripple.add(1));
 seaMat.colorNode = blend(seaMat.colorNode, shoal, shallows.mul(0.83));
@@ -195,7 +225,7 @@ seaMat.colorNode = surf(openWater);
 const sea = mesh(scene, flat, seaMat, 0, -0.72, 0);
 sea.scale.set(4000, 1, 4000);
 export const weather = { hour: 16.52, haze: false, night: 0, shadows: true };
-const blue = color(0x305f93),
+const blue = color(0x275d99),
   dusk = color(0x567398),
   dark = color(0x060c17),
   warm = color(0xffdcab);
@@ -214,10 +244,11 @@ export function light(t) {
     .set(0xffecd1)
     .lerp(color(0xff813a), gold)
     .multiplyScalar((1 - n) * (weather.haze ? 0.45 : 1));
-  clouds.value = weather.haze ? 0.97 : 0.31;
+  clouds.value = weather.haze ? 0.97 : 0.37 - n * 0.24;
   scene.fog.color.copy(horizon.value);
-  scene.fog.density = weather.haze ? 0.0036 : 0.00051 + n * 0.00116;
-  hemi.intensity = 0.64 - 0.504 * n;
+  scene.fog.density = weather.haze ? 0.0036 : 0.00068 + n * 0.00092;
+  hemi.intensity = 0.78 - 0.636 * n;
+  hemi.groundColor.set(0xe8c49b).lerp(color(0x95775e), n);
   hemi.color.set(0xc7d7f1).lerp(color(0x9bb6e5), n);
   sun.color.set(0xfff4de).lerp(color(0xffbc84), gold).lerp(color(0x6687cb), n);
   sun.intensity = (6.35 - 6.24 * n) * (weather.haze ? 0.52 : 1);
@@ -258,7 +289,7 @@ export function light(t) {
 
 import { reflector } from 'three/tsl';
 const planar = new T.MeshBasicNodeMaterial();
-const reflectionMap = reflector({ resolutionScale: 0.4, samples: 0 });
+const reflectionMap = reflector({ resolutionScale: 0.58, samples: 0 });
 // The main camera also sees close geometry. In the smaller reflection
 // buffer only architecture, vessels, trees and sky survive the wave filter.
 camera.layers.enable(1);
@@ -266,10 +297,14 @@ sun.shadow.camera.layers.enable(1);
 reflectionMap.reflector.getVirtualCamera(camera).layers.set(0);
 reflectionMap.target.rotation.x = -Math.PI / 2;
 sea.add(reflectionMap.target);
-reflectionMap.uvNode = reflectionMap.uvNode.add(vec2(seaNormal.x.mul(0.054), seaNormal.z.mul(0.113)));
+reflectionMap.uvNode = reflectionMap.uvNode.add(vec2(seaNormal.x.mul(0.071), seaNormal.z.mul(0.146)));
 const waterVisibility = uniform(1);
 const fresnel = ray.y.abs().oneMinus().pow(2).mul(0.76).mul(shallows.mul(0.68).oneMinus());
-planar.colorNode = surf(blend(openWater, reflectionMap.rgb, fresnel.mul(waterVisibility)));
+planar.colorNode = surf(
+  blend(openWater, reflectionMap.rgb, fresnel.mul(waterVisibility)).add(
+    glow.mul(shine).mul(fresnel).mul(waterVisibility),
+  ),
+);
 export function setReflections(enabled) {
   // A horizontal plane covers the entire city. Skip the second scene render
   // when low to the ground and well inland, where buildings hide the water.

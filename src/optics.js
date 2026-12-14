@@ -39,7 +39,7 @@ export function optics(renderer) {
       .add(sin(screenUV.x.mul(39).add(time))),
   );
   const uv = screenUV.add(vec2(0, ripple.mul(heat).mul(road).mul(far)));
-  const highlights = bloom(image, 0.19, 0.31, 1.2);
+  const highlights = bloom(image, 0.12, 0.22, 1.45);
   // Reproject visible surfaces into the previous camera frame. Cap the
   // shutter time and mask out the close chase subject and cockpit.
   const inverseProjection = uniform(new T.Matrix4());

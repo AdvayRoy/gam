@@ -333,7 +333,9 @@ function instrumentCluster(cabin) {
 
 export function interior() {
   const upholstery = matte(0x662f22, { map: mats.leather.map });
-  const cabin = model('cockpit', { leather: upholstery });
+  const consoleTrim = mats.steel.clone();
+  consoleTrim.roughness = 0.46;
+  const cabin = model('cockpit', { leather: upholstery, steel: consoleTrim });
   block(cabin, mats.carbon, 0, 1.542, -0.192, 2.06, 0.108, 0.79);
   const [tachometer, speedometer] = instrumentCluster(cabin);
   const wheel = add(cabin, new T.Group(), -0.422, 0.851, -0.531);
@@ -369,7 +371,16 @@ export function interior() {
   }
   const display = artwork(384, 192, 4),
     map = texture(display);
-  mesh(cabin, new T.PlaneGeometry(0.326, 0.194), basic(0xffffff, { map }), 0.117, 0.95, -0.773);
+  mesh(cabin, new T.PlaneGeometry(0.326, 0.194), basic(0xffffff, { map }), 0.117, 1.013, -0.773);
+  const revStrip = mesh(
+    cabin,
+    new T.PlaneGeometry(0.284, 0.01).translate(0.142, 0, 0),
+    basic(0xffbb43),
+    -0.026,
+    0.952,
+    -0.772,
+  );
+  revStrip.name = 'revStrip';
   let lastReading;
   function update(car, gear, rpm) {
     const speed = Math.round(Math.abs(car.v) * 3.6);
@@ -387,7 +398,8 @@ export function interior() {
     upholstery.color.set([0x763d2a, 0x152231, 0xba8e62, 0x232632][car.id]);
     tachometer.rotation.z = -PI * clamp(rpm, 0, 1);
     speedometer.rotation.z = -PI * clamp(speed / 320, 0, 1);
-    const reading = [car.id, gear, speed, Math.round(rpm * 250)].join('/');
+    revStrip.scale.x = clamp(rpm, 0, 1);
+    const reading = [car.id, gear, speed].join('/');
     if (reading === lastReading) return;
     lastReading = reading;
     display.fillStyle = '#081624';
@@ -403,8 +415,12 @@ export function interior() {
     display.fillText(gear < 0 ? 'R' : 'M' + gear, 191, 117);
     display.fillStyle = '#253849';
     display.fillRect(23, 151, 334, 10);
-    display.fillStyle = '#ffbb43';
-    display.fillRect(23, 151, 334 * rpm, 10);
+    display.fillStyle = '#d4e0e1';
+    display.font = '11px Arial';
+    for (let i = 0; i <= 8; i++) {
+      display.fillText(String(i), 20 + 41.75 * i, 180);
+      display.fillRect(23 + i * 41.75, 143, 1.2, 6);
+    }
     map.needsUpdate = true;
   }
   cabin.traverse((o) => o.layers.set(1));
@@ -417,12 +433,16 @@ export function character(player = false, choice = pick) {
   const variant = player ? 0 : crowd.length % 7;
   const jeans = matte([0x232e42, 0xb5a486, 0x262020, 0x424749, 0x3a5266, 0x282024, 0xb8aa91][variant]);
   const hair = matte([0x221815, 0x342519, 0x261609, 0x3d281e, 0x4b392e, 0x886045, 0x242326][variant]);
+  skin.map = mats.skin.map;
+  hair.map = mats.hair.map;
   shirt.map = mats.shirt.map;
   jeans.map = mats.jeans.map;
   const get = (name) => model(name, { shirt, skin, jeans, hair });
   const hips = add(root, new T.Group(), 0, 0.875, 0);
   const torso = add(hips, get('person'));
   const head = add(torso, get('head'), 0, 0.794, 0);
+  if (player || variant % 3 === 0) add(head, get('shades'));
+  head.scale.set(1 + ((variant % 3) - 1) * 0.048, 1 - ((variant % 4) - 1) * 0.028, 1);
   if (!player) {
     if (variant === 2 || variant === 5) add(head, get('bun'));
     if (variant === 1 || variant === 4) add(head, get('cap'));
@@ -462,7 +482,10 @@ export function character(player = false, choice = pick) {
     hips.rotation.z = Math.cos(cycle) * effort * 0.04;
     torso.rotation.y = -swing * effort * 0.31;
     torso.rotation.x = -0.04 - 0.23 * effort * run + 0.009 * Math.sin(elapsed * 2.9);
-    head.rotation.y = 0.09 * Math.sin(elapsed * 1.33) + swing * effort * 0.16;
+    const glance = Math.sin(elapsed * 0.84 + variant * 4.1);
+    head.rotation.y = 0.29 * glance ** 5 + swing * effort * 0.16;
+    head.rotation.z = -hips.rotation.z * 0.8 + 0.021 * glance;
+    hips.position.x = 0.027 * Math.cos(cycle) * effort;
     head.rotation.x = -torso.rotation.x * 0.72;
     for (const { arm, hand, thigh, calf, s } of limbs) {
       const drive = s * swing * effort;
