@@ -71,6 +71,7 @@ export const mats = {
   jeans: matte(0x283142),
   shoe: matte(0xf4f2ee),
   bark: matte(0x70584a),
+  bract: matte(0xdd3673),
   leaf: matte(0x45672a),
   fern: matte(0x648334),
   sage: matte(0x8d9d40),

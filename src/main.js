@@ -1,5 +1,8 @@
+import { reflectCar } from './reflections.js';
+import { animateCrowd, updateWheels } from './actors.js';
+import { optics } from './optics.js';
 import { mirror } from './mirror.js';
-import { wake, soundButton, sound } from './audio.js';
+import { wake, soundButton, sound, recordMix } from './audio.js';
 import { T, scene, camera, load, clamp } from './core.js';
 import { buildCity, updateCity } from './city.js';
 import { weather, light, setReflections } from './weather.js';
@@ -20,14 +23,20 @@ async function start() {
   });
   await renderer.init();
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
+  renderer.toneMapping = T.AgXToneMapping;
+  renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.enabled = true;
   let detail = 169;
+  let ultra = false;
+  let renderUltra;
   function resize() {
     const level = $('quality').selectedIndex;
-    detail = [74, 169, 363][level];
+    detail = [74, 154, 248][level];
     weather.shadows = level > 0;
-    setReflections(level === 2);
+    ultra = level === 2;
+
+    if (ultra && !renderUltra && backend === 'WebGPU') renderUltra = optics(renderer);
     renderer.setPixelRatio([0.65, 1, Math.min(1.6, devicePixelRatio)][level]);
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
@@ -96,7 +105,19 @@ async function start() {
     frames = 0;
   const metrics = { backend, fps: 0 };
   if (params.has('qa'))
-    window.qa = { tick, follow, game, weather, camera, metrics, player, renderer, action, keys };
+    window.qa = {
+      recordMix,
+      tick,
+      follow,
+      game,
+      weather,
+      camera,
+      metrics,
+      player,
+      renderer,
+      action,
+      keys,
+    };
   function render(now) {
     let dt = Math.min(0.125, (now - last) / 1000);
     last = now;
@@ -104,10 +125,15 @@ async function start() {
       for (let left = dt; left > 0; left -= 1 / 90) tick(Math.min(left, 1 / 90));
       follow(dt);
     }
-    light(game.t, player());
+    animateCrowd();
+    updateWheels();
+    light(game.t);
     updateCity(camera.position, game.t, detail);
+    setReflections(ultra);
+    reflectCar(renderer, game, weather.shadows && backend === 'WebGPU');
     mirror(renderer);
-    renderer.render(scene, camera);
+    if (ultra && renderUltra) renderUltra(game, weather);
+    else renderer.render(scene, camera);
     hud();
     sound();
     frames++;

@@ -9,13 +9,7 @@ export function district(x, z) {
   if (z < -78) return 1;
   return 0;
 }
-export const names = [
-  'Dubai Marina',
-  'Downtown Dubai',
-  'Sheikh Zayed Rd',
-  'Jumeirah Beach',
-  'Bluewaters',
-];
+export const names = ['Dubai Marina', 'Downtown Dubai', 'Sheikh Zayed Rd', 'Jumeirah Beach', 'Bluewaters'];
 export const arabic = ['مرسى دبي', 'وسط مدينة دبي', 'شارع الشيخ زايد', 'شاطئ جميرا', 'بلوواترز'];
 export const stops = [
   [5, 210],
@@ -106,4 +100,14 @@ export function solidGround(x, z, pad = 0) {
     inside(x - pad, z + pad) &&
     inside(x + pad, z + pad)
   );
+}
+
+// The Bluewaters approaches stay level at the crossings. Use the same profile
+// for the mesh, wheel contact, skids, walkers and the chase rig.
+export function deck(x, z) {
+  if (Math.abs(x + 360) >= 98 || Math.min(Math.abs(z - 270), Math.abs(z - 540)) > 12) return 0;
+  return 5.65 * Math.cos(((x + 360) * Math.PI) / 196) ** 2;
+}
+export function grade(x, z) {
+  return deck(x + 0.5, z) - deck(x - 0.5, z);
 }
