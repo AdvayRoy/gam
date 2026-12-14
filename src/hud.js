@@ -42,7 +42,8 @@ function mini(p) {
   }
   if (g.goal && g.route) line(c, g.route, '#ffcd54', 7 / s);
   c.fillStyle = '#ffca59';
-  for (const car of garage) if (g.foot || car !== g.car) c.fillRect(car.p.x - 2.5, car.p.z - 3, 5, 6);
+  for (const car of garage)
+    if (g.foot || (!car.parked && car !== g.car)) c.fillRect(car.p.x - 2.5, car.p.z - 3, 5, 6);
   c.restore();
   c.save();
   c.translate(248, 148);
@@ -76,18 +77,20 @@ function speedometer() {
   $('speed').textContent = String(Math.round(Math.abs(g.car.v) * 3.6)).padStart(3, '0');
   $('gear').textContent = g.gear < 0 ? 'R' : g.gear;
 }
+let lastDistrict, lastTip;
 export function hud() {
-  $('hud').hidden = g.view === 2;
-  if (g.view === 2) return;
+  $('hud').hidden = g.view === 2 || !!g.clean;
+  if (g.view === 2 || g.clean) return;
   const p = player(),
     id = district(p.x, p.z);
-  $('area').innerHTML = names[id] + '<span>' + arabic[id] + '</span>';
+  if (id !== lastDistrict) {
+    $('area').innerHTML = names[id] + '<span>' + arabic[id] + '</span>';
+    lastDistrict = id;
+  }
   if (g.goal && g.route) {
     const next = g.route.slice(1).find((q) => distance(p, q) > 22) || g.goal;
-    const angle = Math.atan2(next.x - p.x, p.z - next.z) + g.car.yaw;
-    const icon = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][
-      ((Math.round((angle * 4) / PI) % 8) + 8) % 8
-    ];
+    const angle = Math.atan2(next.x - p.x, p.z - next.z) + g.car.yaw + (g.foot ? g.orbit : 0);
+    const icon = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][((Math.round((angle * 4) / PI) % 8) + 8) % 8];
     const metres = g.route.slice(1).reduce((sum, q, i) => sum + distance(q, g.route[i]), 0);
     $('dest').textContent = icon + '   ' + g.goal.title + '    ·    ' + Math.round(metres) + ' m';
   } else $('dest').textContent = '';
@@ -100,12 +103,16 @@ export function hud() {
     ? 'GULF RUN　' + (1 + g.race.i) + '/6　　 ' + (g.race.limit - g.t + g.race.start).toFixed(1) + ' s'
     : '';
   $('toast').textContent = g.t < g.expiry ? g.notice : '';
-  $('tip').innerHTML = g.foot
+  const tip = g.foot
     ? '<kbd>E</kbd> Enter car <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump'
     : Math.abs(g.car.v) < 1
       ? '<kbd>WASD</kbd> Drive <kbd>E</kbd> Exit <kbd>R</kbd> Race <kbd>Esc</kbd> Menu'
       : '';
-  $('gauge').hidden = g.foot;
+  if (tip !== lastTip) {
+    $('tip').innerHTML = tip;
+    lastTip = tip;
+  }
+  $('gauge').hidden = g.foot || g.view === 1;
   mini(p);
-  speedometer();
+  if (!$('gauge').hidden) speedometer();
 }

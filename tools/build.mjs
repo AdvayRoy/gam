@@ -12,7 +12,7 @@ const js = (
     target: 'es2022',
     legalComments: 'inline',
   })
-).outputFiles[0].text;
+).outputFiles[0].text.replace(/[ \t]+$/gm, '');
 fs.mkdirSync('dist', { recursive: true });
 const license = fs.readFileSync('node_modules/three/LICENSE', 'utf8');
 const html = fs

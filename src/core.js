@@ -1,3 +1,4 @@
+import { modelFinishes, modelUV } from './model-maps.js';
 import * as T from 'three/webgpu';
 export { T };
 export const V = T.Vector3,
@@ -14,11 +15,17 @@ export function rand() {
   return seed / 4294967296;
 }
 export const pick = (a) => a[Math.floor(rand() * a.length)];
-export function canvas(w, h = w) {
+export function canvas(w, h = w, options) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return c.getContext('2d');
+  return c.getContext('2d', options);
+}
+// Draw vector details in design units and rasterize at the target density.
+export function artwork(w, h, scale) {
+  const c = canvas(w * scale, h * scale);
+  c.scale(scale, scale);
+  return c;
 }
 export function texture(ctx, repeat = true) {
   const t = new T.CanvasTexture(ctx.canvas);
@@ -71,10 +78,12 @@ export const mats = {
   jeans: matte(0x283142),
   shoe: matte(0xf4f2ee),
   bark: matte(0x70584a),
-  leaf: matte(0x45672a),
-  fern: matte(0x648334),
-  sage: matte(0x8d9d40),
+  bract: matte(0xdd3673),
+  leaf: matte(0x374f29),
+  fern: matte(0x516b35),
+  sage: matte(0x7a8342),
 };
+export const paintFlakes = modelFinishes(canvas, texture, mats);
 const data = {};
 export async function load() {
   const compressed = Uint8Array.from(atob(MODEL_DATA), (c) => c.charCodeAt(0));
@@ -85,8 +94,8 @@ export async function load() {
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
       g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
-      g.setAttribute('uv', new T.BufferAttribute(new Float32Array((p.length / 3) * 2), 2));
-      return { key, g };
+      g.setAttribute('uv', new T.BufferAttribute(modelUV(name, key, p, n), 2));
+      return { key: name === 'wheel' && key === 'rubber' ? 'tyre' : key, g };
     });
   }
 }

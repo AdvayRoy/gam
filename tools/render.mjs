@@ -8,6 +8,7 @@ const browser = process.env.CHROME_PATH
 const dir = 'evidence';
 fs.mkdirSync(dir, { recursive: true });
 const page = await (browser.contexts()[0] || (await browser.newContext())).newPage();
+page.setDefaultTimeout(90000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => {
@@ -28,6 +29,15 @@ async function open(q) {
   await frame();
   report.loadMs = Date.now() - start;
   report.backend = await page.evaluate(() => qa.metrics.backend);
+  report.adapter = await page.evaluate(() => {
+    const info = qa.renderer.backend.device?.adapterInfo;
+    if (info)
+      return {
+        vendor: info.vendor,
+        architecture: info.architecture,
+        isFallbackAdapter: info.isFallbackAdapter,
+      };
+  });
 }
 async function shot(name) {
   await frame();
@@ -127,6 +137,7 @@ async function profile(q) {
     for (let i = 0; i < 8; i++) await raf();
     const before = performance.memory?.usedJSHeapSize;
     const times = [];
+    const draws = [];
     let start = performance.now(),
       prev = start;
     keys.add('KeyW');
@@ -134,11 +145,13 @@ async function profile(q) {
       await raf();
       const now = performance.now();
       times.push(now - prev);
+      draws.push(renderer.info.render.drawCalls);
       prev = now;
     } while (prev - start < 7000 || times.length < 24);
     keys.clear();
     times.sort((a, b) => a - b);
     return {
+      meanDraws: draws.reduce((a, b) => a + b, 0) / draws.length,
       frames: times.length,
       elapsedMs: prev - start,
       meanFPS: (1000 * times.length) / (prev - start),
@@ -154,14 +167,16 @@ async function profile(q) {
   report.profiles.push({ quality: q, loadMs: report.loadMs, ...result });
 }
 async function matrix() {
-  await open(1);
+  report.matrixQuality = Number(process.env.MATRIX_QUALITY || 2);
+  await open(report.matrixQuality);
   await shot('opening');
   const districts = [
     ['marina', 5, 222, 0, [-34, 18, 224, 72, 33, 114]],
-    ['downtown', 5, -214, 0, [1, 95, -52, 80, 187, -443]],
-    ['sheikh-zayed', 246, 91, 0, [222, 15, 78, 240, 12, -82]],
-    ['jbr', -235, 54, 0, [-318, 12, 83, -237, 21, -16]],
-    ['bluewaters', -474, 452, 0, [-341, 51, 556, -435, 70, 408]],
+    ['downtown', 5, -214, 0, [-39, 195, -6, 83, 218, -443]],
+    // Stage beyond the centre traffic lane so the capture spawns clear of moving cars.
+    ['sheikh-zayed', 250, 91, 0, [222, 15, 78, 240, 12, -82]],
+    ['jbr', -231.5, 54, 0, [-318, 12, 83, -237, 21, -16]],
+    ['bluewaters', -471.5, 452, 0, [-341, 51, 556, -435, 70, 408]],
   ];
   for (const [name, x, z, yaw, vantage] of districts)
     for (const hour of [11, 21]) {
@@ -191,11 +206,15 @@ async function matrix() {
               g.car.v = 47;
               for (let i = 0; i < 29; i++) tick(1 / 90);
             }
+            if (g.foot !== (mode === 'foot')) throw new Error('Failed to switch to ' + mode);
+            if (mode === 'driver' && g.view !== 1) throw new Error('Driver camera inactive');
             w.hour = hour;
+            w.night = Number(hour === 21);
             tick(1 / 90);
             follow(1);
+            if (mode === 'fast' && g.car.v < 35) throw new Error('Road obstructed at ' + x + ', ' + z);
             if (mode === 'free') {
-              if (x === 246) g.t = 28.5;
+              if (x === 250) g.t = 28.5;
               g.view = 2;
               follow(0);
               c.position.set(...vantage.slice(0, 3));
@@ -213,12 +232,16 @@ try {
   await check();
   if (!process.argv.includes('--quick')) {
     for (const q of [0, 1, 2]) await profile(q);
-    await matrix();
+    if (!process.argv.includes('--profile')) await matrix();
   }
   assert.deepEqual(errors, []);
 } finally {
   fs.writeFileSync(
-    process.argv.includes('--quick') ? 'quick.json' : dir + '/results.json',
+    process.argv.includes('--quick')
+      ? 'quick.json'
+      : process.argv.includes('--profile')
+        ? dir + '/timings.json'
+        : dir + '/results.json',
     JSON.stringify(report, null, 2),
   );
   await page.close();
