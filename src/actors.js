@@ -11,6 +11,8 @@ import {
   occlusion,
   texture,
   canvas,
+  artwork,
+  paintFlakes,
   matte,
   basic,
   lit,
@@ -32,9 +34,20 @@ export const specs = [
 ];
 let registration = 0;
 function plate() {
-  const c = canvas(384, 110);
+  const c = artwork(384, 110, 4);
   c.fillStyle = '#edece9';
   c.fillRect(0, 0, 384, 110);
+  c.strokeStyle = '#464440';
+  c.lineWidth = 2;
+  c.strokeRect(3, 3, 378, 104);
+  for (const x of [11, 373]) {
+    c.fillStyle = '#716e69';
+    c.beginPath();
+    c.arc(x, 55, 3.5, 0, 2 * PI);
+    c.fill();
+    c.fillStyle = '#d1d1d1';
+    c.fillRect(x - 2, 54, 4, 1);
+  }
   c.fillStyle = '#161515';
   c.font = 'bold 44px Arial';
   c.fillText('دبي', 16, 42);
@@ -46,7 +59,23 @@ function plate() {
   c.fillText(prefix + '  ' + number, 95, 83, 271);
   return basic(0xffffff, { map: texture(c, false) });
 }
-const caliper = lit(0xbe2412, 0.35, 0.33);
+const enamel = artwork(256, 256, 4);
+enamel.fillStyle = '#b22015';
+enamel.fillRect(0, 0, 256, 256);
+enamel.translate(180, 128);
+enamel.rotate(-PI / 2);
+enamel.font = 'italic bold 13px Arial';
+enamel.textAlign = 'center';
+enamel.fillStyle = '#f1e2c5';
+enamel.fillText('SIROCCO', 0, 4);
+const enamelMap = texture(enamel);
+enamelMap.repeat.set(4, 4);
+enamelMap.offset.set(0, 0.5);
+const caliper = lit(0xffffff, 0.33, 0.36, { map: enamelMap });
+const oppositeMap = enamelMap.clone();
+oppositeMap.repeat.x = -4;
+oppositeMap.offset.x = 360 / 256;
+const oppositeCaliper = lit(0xffffff, 0.33, 0.36, { map: oppositeMap });
 const halos = canvas(128);
 const falloff = halos.createRadialGradient(64, 64, 0, 64, 64, 64);
 falloff.addColorStop(0, 'white');
@@ -90,7 +119,8 @@ export function vehicle(id, x, z, tint = paint[id], patrol = false) {
     coat = new T.MeshPhysicalMaterial({
       color: tint,
       metalness: 0.59,
-      roughness: 0.245,
+      roughness: 0.31,
+      roughnessMap: paintFlakes,
       clearcoat: 1,
       clearcoatRoughness: 0.082,
     });
@@ -127,7 +157,8 @@ export function vehicle(id, x, z, tint = paint[id], patrol = false) {
     for (const axis of [-1, 1]) {
       const hub = add(root, new T.Group(), side * 0.948, 0.376, axis * 1.45);
       const disc = add(hub, new T.Object3D());
-      block(hub, caliper, side * 0.159, 0.015, axis * 0.184, 0.036, 0.186, 0.066);
+      const housing = add(hub, model('caliper', { enamel: side === axis ? oppositeCaliper : caliper }));
+      housing.scale.set(side, 1, axis);
       wheels.push({ hub, disc, front: axis < 0 });
     }
   let beacon;
@@ -243,10 +274,10 @@ export function pose(c, dt, stopping, t) {
   }
 }
 export function interior() {
-  const upholstery = matte(0x662f22);
+  const upholstery = matte(0x662f22, { map: mats.leather.map });
   const cabin = model('cockpit', { leather: upholstery });
   block(cabin, mats.carbon, 0, 1.542, -0.192, 2.06, 0.108, 0.79);
-  const dial = canvas(1024, 320);
+  const dial = artwork(1024, 320, 2);
   const instrument = texture(dial, false);
   instrument.generateMipmaps = false;
   instrument.minFilter = T.LinearFilter;
@@ -329,7 +360,7 @@ export function interior() {
       block(wheel, mats.ivory, side * 0.112 + i * 0.017, 0.004, 0.03, 0.01, 0.003, 0.002);
     }
   }
-  const display = canvas(384, 192),
+  const display = artwork(384, 192, 4),
     map = texture(display);
   mesh(cabin, new T.PlaneGeometry(0.326, 0.194), basic(0xffffff, { map }), 0.117, 0.95, -0.773);
   let lastReading;
@@ -378,6 +409,8 @@ export function character(player = false, choice = pick) {
   const variant = player ? 0 : crowd.length % 7;
   const jeans = matte([0x232e42, 0xb5a486, 0x262020, 0x424749, 0x3a5266, 0x282024, 0xb8aa91][variant]);
   const hair = matte([0x221815, 0x342519, 0x261609, 0x3d281e, 0x4b392e, 0x886045, 0x242326][variant]);
+  shirt.map = mats.shirt.map;
+  jeans.map = mats.jeans.map;
   const get = (name) => model(name, { shirt, skin, jeans, hair });
   const hips = add(root, new T.Group(), 0, 0.875, 0);
   const torso = add(hips, get('person'));

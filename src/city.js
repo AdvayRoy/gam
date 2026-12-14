@@ -1,3 +1,4 @@
+import { attribute, mix, texture as sample } from 'three/tsl';
 import { collectTower, buildSkyline } from './reflections.js';
 import { deck, grade } from './map.js';
 import {
@@ -88,7 +89,17 @@ function put(g, m, c, x, y, z, w, h, d, ry = 0, detail = false, tu = 1, tv = 1, 
     v.fromBufferAttribute(a.normal, i).applyNormalMatrix(norm);
     if (slope) v.set(v.x - slope * v.y, v.y, v.z).normalize();
     b.n.push(v.x, v.y, v.z);
-    b.uv.push(bayOffset + a.uv.getX(i) * tu, floorOffset + a.uv.getY(i) * tv);
+    // World-scale tiling keeps aggregate and paint chips the same physical
+    // size on a kerb, a long barrier or an entire length of lane stripe.
+    if (cladding || m === paintStripe) {
+      const metres = m === paintStripe ? 3 : 5;
+      const offset = b.p.length - 3;
+      const u = Math.abs(v.x) > 0.7 ? b.p[offset + 2] : b.p[offset];
+      const t = Math.abs(v.y) > 0.7 ? -b.p[offset + 2] : elevation;
+      b.uv.push(u / metres, t / metres);
+    } else {
+      b.uv.push(bayOffset + a.uv.getX(i) * tu, floorOffset + a.uv.getY(i) * tv);
+    }
     // Keep recessed storeys darker beneath the projecting podium and
     // cool the base of high rises where the surrounding blocks mask the sky.
     const shade = facade
@@ -147,18 +158,24 @@ function plantGeometry(name) {
   // Consolidate coloured fronds and bark before spatial instancing.
   const geometry = new T.BufferGeometry();
   const vertices = [],
+    coords = [],
+    trunk = [],
     normals = [],
     colors = [];
   for (const part of plant.children) {
-    const { position, normal } = part.geometry.attributes;
+    const { position, normal, uv } = part.geometry.attributes;
     const tint = part.material.color;
     for (let i = 0; i < position.count; i++) {
+      coords.push(uv.getX(i), uv.getY(i));
+      trunk.push(Number(part.name === 'bark'));
       vertices.push(position.getX(i), position.getY(i), position.getZ(i));
       normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
       const shade = 0.73 + 0.29 * Math.min(1, position.getY(i) / 9);
       colors.push(tint.r * shade, tint.g * shade, tint.b * shade);
     }
   }
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(coords, 2));
+  geometry.setAttribute('trunk', new T.Float32BufferAttribute(trunk, 1));
   geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
@@ -169,7 +186,11 @@ const plantGroups = [];
 function plantTiles(name, plants, tileSize, nearLimit) {
   const near = plantGeometry(name),
     far = plantGeometry(name + '_far');
-  const foliage = matte(0xffffff, { vertexColors: true, side: T.DoubleSide });
+  const foliage = new T.MeshLambertNodeMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+  });
+  foliage.colorNode = mix(sample(mats.leaf.map), sample(mats.bark.map), attribute('trunk', 'float'));
   const groups = new Map();
   for (const tree of plants) {
     const key = Math.floor(tree.x / tileSize) + '/' + Math.floor(tree.z / tileSize);

@@ -117,7 +117,7 @@ def coach(name, height, tail, nose, waist):
                                     (-.625,.134,.073),(-.553,.12,.066)]],smooth=True)
         box('mirror',s*1.12,waist+.054,-.551,.177,.088,.008,.003)
         for z in [-1.45,1.45]:
-            rod('rubber',(s*.93,.382,z),(s*1.056,.382,z),.412,44)
+            rod('rubber',(s*.93,.382,z),(s*1.069,.382,z),.411,64)
             # Roll a narrow painted lip over each wheel well.
             lip = []
             for i in range(33):
@@ -359,8 +359,16 @@ profile = [(-.141,.282),(-.145,.329),(-.131,.357),(-.109,.37)]
 for x in [-.077,-.03,.03,.077]:
     profile.extend([(x-.005,.37),(x-.004,.363),(x+.004,.363),(x+.005,.37)])
 profile.extend([(.109,.37),(.131,.357),(.145,.329),(.141,.282)])
-loft('rubber',[[(x,r*cos(a*tau/48),r*sin(a*tau/48)) for a in range(48)]
-               for x,r in profile],smooth=True)
+# Close the tyre along the inner barrel. Flat end caps cover the disc.
+tyre = [(x,r*cos(a*tau/48),r*sin(a*tau/48)) for x,r in profile for a in range(48)]
+quads = []
+for ring in range(len(profile)):
+    left = 48*ring
+    right = 48*((ring+1) % len(profile))
+    for a in range(48):
+        b = (a+1) % 48
+        quads.append((left+a,left+b,right+b,right+a))
+solid('rubber',tyre,quads,smooth=True)
 for s in [-1,1]:
     def rim(c, a, b, r):
         rod(c,(s*a,0,0),(s*b,0,0),r,48)
@@ -370,27 +378,47 @@ for s in [-1,1]:
             def bead(k):
                 return (s*(.147 if radius < .34 else .141),radius*cos(k*tau/48),radius*sin(k*tau/48))
             rod('rubber',bead(j),bead(j+1),.0028,4)
-    rim('steel',.141,.146,.296)
-    rim('rubber',.146,.149,.28)
-    rim('brake',.15,.154,.227)
+    rim('steel',.119,.124,.296)
+    rim('rubber',.124,.127,.28)
+    rim('brake',.128,.132,.227)
+    rim('carbon',.132,.135,.099)
+    for j in range(16):
+        a = j*tau/16
+        y,z = .087*cos(a),.087*sin(a)
+        rod('steel',(s*.135,y,z),(s*.139,y,z),.005,6)
     for i in range(10):
         a = tau*i/10
         rod('alloy',(s*.174,.056*cos(a),.056*sin(a)),
-            (s*.172,.149*cos(a+.08),.149*sin(a+.08)),.022,6,.016)
+            (s*.186,.149*cos(a+.08),.149*sin(a+.08)),.022,6,.016)
         for offset in [-.071,.232]:
-            rod('alloy',(s*.172,.145*cos(a+.08),.145*sin(a+.08)),
-                (s*.155,.282*cos(a+offset),.282*sin(a+offset)),.015,6,.009)
+            rod('alloy',(s*.186,.145*cos(a+.08),.145*sin(a+.08)),
+                (s*.159,.282*cos(a+offset),.282*sin(a+offset)),.015,6,.009)
         for j in range(4):
             angle=a+j*.142
             y,z=.206*cos(angle),.206*sin(angle)
-            rod('carbon',(s*.154,y,z),(s*.156,y,z),.007,5)
+            rod('carbon',(s*.132,y,z),(s*.134,y,z),.006,8)
     rim('carbon',.16,.184,.081)
     rim('steel',.184,.189,.038)
+    rim('carbon',.189,.191,.034)
+    for j in range(-1,2):
+        rod('alloy',(s*.192,-.016,j*.013-.006),(s*.192,.016,j*.013+.006),.003,6)
     for i in range(5):
         a=tau*i/5
         y,z=.056*cos(a),.056*sin(a)
         rod('steel',(s*.184,y,z),(s*.191,y,z),.009,6)
 save('wheel')
+
+# The fixed caliper's outer face sits behind the inner edge of the spokes.
+# The ribs, pad recess and fasteners fit one draw by sharing the enamel.
+profile = [(-.096,.153),(-.081,.134),(.079,.134),(.098,.152),
+           (.102,.186),(.079,.221),(.041,.235),(-.04,.235),
+           (-.08,.221),(-.102,.186)]
+loft('enamel', [[(x,y,z) for y,z in profile] for x in [.128,.144]], .005)
+for y in [-.075,-.055,.055,.075]:
+    box('enamel',.145,y,.18,.004,.009,.067,.0015)
+for y in [-.081,.081]:
+    rod('enamel',(.144,y,.162),(.148,y,.162),.007,6)
+save('caliper')
 
 # Driver's instrument binnacle, centre console, seats and windshield frame
 box('carbon',0,.775,-.921,1.84,.275,.55,.09)

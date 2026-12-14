@@ -1,5 +1,7 @@
+import { roadFinish, aggregate, concrete, dunes } from './ground.js';
 import { paneLight } from './skyline-shadow.js';
-import { T, canvas, texture, rand, pick, matte, basic, lit } from './core.js';
+import { materialColor, normalMap, vec3, texture as sample, uv, vec2 } from 'three/tsl';
+import { T, artwork, canvas, texture, rand, pick, matte, basic, lit } from './core.js';
 
 let grainSeed = 4524;
 function grain() {
@@ -8,7 +10,7 @@ function grain() {
 }
 
 function asphalt() {
-  const c = canvas(1024);
+  const c = canvas(1024, 1024, { willReadFrequently: true });
   const img = c.createImageData(1024, 1024);
   for (let x = 0; x < 1024; x++) {
     const groove = rand() * 2;
@@ -81,18 +83,18 @@ function asphalt() {
       c.stroke();
     }
   }
-  return texture(c);
+  return roadFinish(c);
 }
 const roadMap = asphalt();
 // Two independent scales of aggregate keep tar patches readable from
 // a distance while the fine stone is still visible at tyre height.
-const chips = texture(aggregate(171));
+const chips = aggregate();
 chips.colorSpace = T.NoColorSpace;
-chips.repeat.set(7, 7);
-const tar = texture(aggregate(82));
+const gravel = sample(chips);
+const tar = texture(concrete(2048, 212));
 tar.colorSpace = T.NoColorSpace;
 tar.repeat.set(2.7, 2.7);
-const track = canvas(128, 1024);
+const track = artwork(128, 1024, 4);
 const edges = track.createLinearGradient(0, 0, 128, 0);
 for (const [x, c] of [
   [0, '#00000000'],
@@ -114,30 +116,54 @@ export const wheelTrack = matte(0x151317, {
   opacity: 0.44,
   depthWrite: false,
 });
-const paint = aggregate(137);
+const paint = concrete(2048, 201);
+paint.scale(4, 4);
 for (let k = 0; k < 1300; k++) {
-  paint.fillStyle = '#413d389e';
-  paint.fillRect(grain() * 512, grain() * 512, 2 + grain() * 22, grain() * 5);
+  const x = grain() * 512,
+    y = grain() * 512;
+  paint.fillStyle = k % 3 ? '#554e485a' : '#39373389';
+  for (let j = 0; j < 15; j++) {
+    paint.beginPath();
+    paint.ellipse(
+      x + grain() * 6,
+      y + grain() * 5,
+      grain() * 1.3,
+      grain() * 2.3,
+      grain() * Math.PI,
+      0,
+      Math.PI * 2,
+    );
+    paint.fill();
+  }
 }
 export const paintStripe = lit(0xffffff, 0.84, 0, { vertexColors: true, map: texture(paint) });
-export const asphaltM = lit(0xffffff, 0.87, 0, {
+export const asphaltM = new T.MeshStandardNodeMaterial({
+  roughness: 0.96,
   map: roadMap,
-  bumpMap: chips,
+  colorNode: materialColor.mul(vec3(gravel.b.mul(2.1))),
+  normalNode: normalMap(vec3(gravel.rg, 1), vec2(0.62)),
   roughnessMap: tar,
-  bumpScale: 0.021,
   vertexColors: true,
 });
-export const stone = matte(0xffffff, { vertexColors: true });
+export const stone = matte(0xffffff, { vertexColors: true, map: texture(concrete(1024, 240)) });
 export const unlit = basic(0xffffff, { vertexColors: true });
 export const lamp = matte(0xffffff, { vertexColors: true, emissive: 0xffda87 });
-const paving = canvas(256);
+const paving = artwork(256, 256, 8);
 paving.fillStyle = '#6e645b';
 paving.fillRect(0, 0, 256, 256);
 for (let y = 0; y < 256; y += 32)
   for (let x = -32; x < 256; x += 64) {
     paving.fillStyle = pick(['#b9ac9e', '#cbbca7', '#d0b8a5', '#b6b1a9', '#d5c6b5']);
     const left = x + (y % 64);
-    paving.fillRect(left, y, 63.5, 31.5);
+    paving.beginPath();
+    paving.roundRect(left + 0.25, y + 0.25, 63.5, 31.5, 0.67);
+    paving.fill();
+    paving.strokeStyle = '#3e322751';
+    paving.lineWidth = 0.44;
+    paving.stroke();
+    paving.fillStyle = '#49403944';
+    paving.fillRect(left + 0.8, y + 30.7, 62.1, 0.8);
+    paving.fillRect(left + 62.8, y + 0.85, 0.8, 30);
     paving.fillStyle = '#ffffff56';
     paving.fillRect(left, y, 63, 0.8);
     paving.fillRect(left, y, 0.7, 31);
@@ -146,7 +172,16 @@ for (let j = 0; j < 49000; j++) {
   paving.fillStyle = j % 2 ? '#3327251f' : '#fff9f018';
   paving.fillRect(grain() * 256, grain() * 256, grain() * 2, grain() * 2);
 }
-export const pavement = matte(0xffffff, { map: texture(paving), vertexColors: true });
+paving.globalCompositeOperation = 'multiply';
+paving.drawImage(concrete(2048, 239).canvas, 0, 0, 256, 256);
+const paverMap = texture(paving);
+paverMap.anisotropy = 16;
+export const pavement = lit(0xffffff, 0.9, 0, {
+  map: paverMap,
+  bumpMap: paverMap,
+  bumpScale: 0.012,
+  vertexColors: true,
+});
 
 // Draw room details in local bay coordinates. Keep these variations
 // independent of the global random stream used for street and traffic layout.
@@ -196,16 +231,66 @@ function furnish(c, x, y, variant) {
   c.restore();
 }
 
+// Share fine joinery at 512 pixels per window, atop the distinct glass,
+// curtain and room maps. Store a linear multiplier, centred on mid-grey.
+function windowTrim() {
+  const c = canvas(2048);
+  c.fillStyle = '#808080';
+  c.fillRect(0, 0, 2048, 2048);
+  for (let i = 0; i < 16; i++) {
+    c.save();
+    c.translate((i % 4) * 512, Math.floor(i / 4) * 512);
+    for (const x of [9, 29, 484, 502]) {
+      c.fillStyle = '#343434';
+      c.fillRect(x, 0, 4, 512);
+      c.fillStyle = '#d4d4d4';
+      c.fillRect(x + 4, 0, 2, 512);
+      for (const y of [58, 252, 446]) {
+        c.fillStyle = '#212121';
+        c.beginPath();
+        c.arc(x + 2, y, 3, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    for (const y of [18, 48, 423, 436, 468, 493]) {
+      c.fillStyle = '#404040';
+      c.fillRect(0, y, 512, 4);
+      c.fillStyle = '#afafaf';
+      c.fillRect(0, y + 4, 512, 2);
+    }
+    c.fillStyle = '#333333';
+    for (let x = 44; x < 480; x += 27) c.fillRect(x, 453, 18, 4);
+    if (i % 3 === 0) {
+      c.fillStyle = '#555555';
+      for (let y = 82; y < 134 + i * 12; y += 10) c.fillRect(54, y, 419, 3);
+      for (const x of [82, 446]) c.fillRect(x, 78, 2, 60 + i * 12);
+    }
+    if (i % 4 === 1) {
+      c.fillStyle = '#161616';
+      c.fillRect(80, 347, 4, 80);
+      for (let k = 0; k < 9; k++) {
+        c.beginPath();
+        c.ellipse(81 + Math.sin(k * 2) * 13, 364 + k * 5, 15, 4.5, Math.sin(k * 2) * 0.6, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillRect(62, 397, 40, 29);
+    }
+    c.restore();
+  }
+  const map = texture(c);
+  map.colorSpace = T.NoColorSpace;
+  return sample(map, uv().mul(vec2(4, 8))).r.mul(2);
+}
+const trim = windowTrim();
+
 function facade(type) {
-  const c = canvas(1024, 2048),
-    l = canvas(1024, 2048);
-  c.scale(2, 2);
-  l.scale(2, 2);
+  const c = artwork(512, 1024, 4),
+    l = artwork(512, 1024, 4);
   l.fillStyle = '#000';
   l.fillRect(0, 0, 512, 1024);
   // Pack pane roughness in green and metalness in blue. The projecting
   // mullions stay diffuse even when the glass catches a sun highlight.
-  const finish = canvas(512, 1024);
+  const finish = artwork(512, 1024, 2);
   finish.fillStyle = '#00d122';
   finish.fillRect(0, 0, 512, 1024);
   const shades = ['#244355', '#316075', '#2b3f54', '#426478', '#6d797d', '#303d44'];
@@ -273,6 +358,17 @@ function facade(type) {
         l.fillStyle = '#1719238e';
         for (let j = 6; j < 23; j += 3) l.fillRect(x + 3, y + j, 26, 1);
       }
+      // Anodised window tracks, glazing gaskets and sliding door handles.
+      for (const panel of [c, l]) {
+        panel.fillStyle = '#0a0e16ce';
+        panel.fillRect(x + 3, y + 24.8, 27, 0.36);
+        panel.fillRect(x + 29.5, y + 4, 0.59, 22);
+        panel.fillRect(x + 14.6, y + 5, 0.32, 21);
+        if (panel === l) continue;
+        panel.fillStyle = '#e4e4dc95';
+        panel.fillRect(x + 3, y + 25.2, 27, 0.24);
+        panel.fillRect(x + 15.06, y + 14.3, 0.31, 2.58);
+      }
       c.fillStyle = '#1e2933';
       c.fillRect(x, y, 2, 32);
       c.fillStyle = '#101921cb';
@@ -327,7 +423,8 @@ function facade(type) {
     color: 0xffffff,
     roughness: 0.94,
     metalness: [0.74, 0.56, 0.83, 0.66, 0.53, 0.76][type],
-    emissiveNode: paneLight,
+    colorNode: materialColor.mul(trim),
+    emissiveNode: paneLight.mul(trim),
     vertexColors: true,
     roughnessMap: properties,
     metalnessMap: properties,
@@ -339,7 +436,7 @@ function facade(type) {
 export const glass = Array.from({ length: 6 }, (_, i) => facade(i));
 export const signs = [];
 export function sign(text, ar, road = false) {
-  const c = canvas(512, 144);
+  const c = artwork(512, 144, 4);
   c.fillStyle = road ? '#015792' : '#181921';
   c.fillRect(0, 0, 512, 144);
   c.strokeStyle = road ? 'white' : '#c89855';
@@ -360,24 +457,14 @@ export function sign(text, ar, road = false) {
   return m;
 }
 
-// A separate noise stream keeps material changes independent of road traffic.
-function aggregate(tint) {
-  const c = canvas(512);
-  const data = c.createImageData(512, 512);
-  for (let i = 0; i < data.data.length; i += 4) {
-    const shade = 255 - grain() * tint;
-    data.data.set([shade, shade, shade, 255], i);
-  }
-  c.putImageData(data, 0, 0);
-  return c;
-}
-const sand = aggregate(76);
-for (let i = 0; i < 550; i++) {
-  sand.fillStyle = '#644e3540';
-  sand.fillRect(grain() * 512, grain() * 512, grain() * 4, grain() * 2);
-}
-export const beach = matte(0xffffff, { vertexColors: true, map: texture(sand) });
-const arrow = canvas(128, 512);
+const sand = dunes();
+export const beach = lit(0xffffff, 0.96, 0, {
+  vertexColors: true,
+  map: sand,
+  bumpMap: sand,
+  bumpScale: 0.017,
+});
+const arrow = artwork(128, 512, 4);
 arrow.fillStyle = '#d6d3c9';
 arrow.beginPath();
 arrow.moveTo(64, 0);
@@ -390,7 +477,8 @@ arrow.lineTo(4, 163);
 arrow.fill();
 for (let i = 0; i < 2600; i++) arrow.clearRect(grain() * 128, grain() * 512, grain() * 2, grain() * 5);
 export const arrows = matte(0xffffff, { map: texture(arrow, false), alphaTest: 0.36 });
-const drain = aggregate(136);
+const drain = concrete(2048, 181);
+drain.scale(4, 4);
 drain.strokeStyle = '#262224';
 for (const radius of [251, 232, 204, 190, 28]) {
   drain.lineWidth = radius === 232 ? 16 : 8;
@@ -412,8 +500,8 @@ export const cover = lit(0x524e4a, 0.67, 0.23, { map: texture(drain, false), alp
 
 // Glazed retail bays. Recessed displays have separate diffuse and night masks.
 function boutique(style) {
-  const c = canvas(1024, 512);
-  const light = canvas(1024, 512);
+  const c = artwork(1024, 512, 4);
+  const light = artwork(1024, 512, 4);
   const tones = ['#b09268', '#5c8495', '#a96048'];
   const tint = tones[style];
   const gradient = c.createLinearGradient(0, 0, 0, 512);
@@ -497,7 +585,28 @@ function boutique(style) {
     c.fillStyle = '#ffe3b0';
     c.fillRect(x + 53, 65, 22, 5);
   }
-  light.drawImage(c.canvas, 0, 0);
+  // Fine brass price rails and individual shelf labels.
+  for (let i = 0; i < 8; i++) {
+    if ((i + style) % 3 === 0) continue;
+    const x = i * 128;
+    c.fillStyle = '#ffedce9c';
+    c.fillRect(x + 12, 126, 103, 1.1);
+    c.fillRect(x + 15, 128, 0.75, 303);
+    if (style === 0) {
+      for (let j = 0; j < 4; j++) {
+        for (let k = 0; k < 6; k++) {
+          const left = x + 22 + k * 15;
+          const top = 205 + j * 64;
+          c.fillStyle = '#f3e7c9';
+          c.fillRect(left, top + 1, 7, 3.8);
+          c.fillStyle = '#674529';
+          c.fillRect(left + 1, top + 2, 5, 0.62);
+          c.fillRect(left + 1, top + 3.2, 3, 0.4);
+        }
+      }
+    }
+  }
+  light.drawImage(c.canvas, 0, 0, 1024, 512);
   c.fillStyle = '#7796b53b';
   c.fillRect(0, 80, 1024, 345);
   for (let j = 0; j < 15; j++) {
@@ -519,24 +628,29 @@ function boutique(style) {
 }
 export const shops = [0, 1, 2].map(boutique);
 
-const stucco = aggregate(65);
+const stucco = concrete(2048, 223);
+stucco.scale(4, 4);
 for (let k = 0; k < 40; k++) {
   stucco.fillStyle = '#47412a12';
   stucco.fillRect(grain() * 512, 0, grain() * 6, grain() * 390);
 }
 export const plaster = matte(0xffffff, { map: texture(stucco), vertexColors: true });
 
-const shutter = canvas(256);
+const shutter = artwork(256, 256, 4);
 shutter.fillStyle = '#493e3b';
 shutter.fillRect(0, 0, 256, 256);
 for (let y = 0; y < 256; y += 16) {
   shutter.fillStyle = '#a69b8a';
   shutter.fillRect(0, y, 256, 7);
+  shutter.fillStyle = '#dccabd';
+  shutter.fillRect(0, y, 256, 0.45);
+  shutter.fillStyle = '#211f1e';
+  shutter.fillRect(0, y + 7, 256, 2);
 }
 export const louvres = matte(0xffffff, { map: texture(shutter), vertexColors: true });
 
 export const speedSigns = [60, 100].map((limit) => {
-  const c = canvas(256);
+  const c = artwork(256, 256, 4);
   c.fillStyle = '#fff9de';
   c.strokeStyle = '#be1715';
   c.lineWidth = 22;

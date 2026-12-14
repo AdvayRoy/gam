@@ -1,6 +1,6 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cubeTexture, dot, normalView, positionViewDirection, uniform } from 'three/tsl';
-import { T, V, mesh, basic } from './core.js';
+import { T, V, mesh, basic, paintFlakes } from './core.js';
 import { dome, weather } from './weather.js';
 import { glass } from './surfaces.js';
 
@@ -40,7 +40,8 @@ const grazing = dot(normalView, positionViewDirection).saturate().oneMinus().pow
 const strength = uniform(1);
 const lacquer = new T.MeshPhysicalNodeMaterial({
   metalness: 0.68,
-  roughness: 0.24,
+  roughness: 0.32,
+  roughnessMap: paintFlakes,
   clearcoat: 1,
   clearcoatRoughness: 0.095,
   envMapIntensity: 0.34,

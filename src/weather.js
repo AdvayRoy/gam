@@ -18,17 +18,23 @@ import {
 import { sunlight, updateSkyline } from './skyline-shadow.js';
 
 function noise() {
-  const c = canvas(512);
-  for (let s = 8; s <= 512; s *= 2) {
+  const size = 2048;
+  const c = canvas(size);
+  let seed = 9038;
+  for (let s = 8; s <= size; s *= 2) {
     const layer = canvas(s);
-    for (let y = 0; y < s; y++)
-      for (let x = 0; x < s; x++) {
-        const v = Math.floor(rand() * 255);
-        layer.fillStyle = 'rgb(' + [v, v, v] + ')';
-        layer.fillRect(x, y, 1, 1);
-      }
-    c.globalAlpha = 8 / s ** 0.96;
-    c.drawImage(layer.canvas, 0, 0, 512, 512);
+    const pixels = layer.createImageData(s, s);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      // Only the original octaves advance the city seed.
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const v = s <= 512 ? Math.floor(rand() * 255) : seed >>> 24;
+      data[i] = data[i + 1] = data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+    layer.putImageData(pixels, 0, 0);
+    c.globalAlpha = Math.min(1, 8 / s ** 0.96);
+    c.drawImage(layer.canvas, 0, 0, size, size);
   }
   const t = texture(c);
   t.wrapS = t.wrapT = T.MirroredRepeatWrapping;
