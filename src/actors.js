@@ -23,7 +23,7 @@ import {
 import { weather } from './weather.js';
 import { walkers } from './city.js';
 import { nodes, distance, deck, grade } from './map.js';
-const paint = [0x97765d, 0x097880, 0xe4e6ed, 0x8c1826];
+const paint = [0x076374, 0x097880, 0xe4e6ed, 0x8c1826];
 export const specs = [
   ['sol', 'SOL • V12', 87, 11, 1.25],
   ['riva', 'RIVA • V8', 75, 9, 1.385],
@@ -68,6 +68,8 @@ function halo(tint) {
 const headGlow = halo(0xe0f0ff);
 const plateGlow = halo(0xbedaff);
 const rearSpill = halo(0xff0714);
+// Cars that have never moved have no lighting update until first entry.
+rearSpill.opacity = 0;
 // One projected contact patch per vehicle keeps the wheel shadows visible
 // at distance without submitting five transparent planes for each car.
 const contactMap = canvas(256, 512);
@@ -75,7 +77,11 @@ const falloffMap = occlusion.map.image;
 contactMap.drawImage(falloffMap, 0, 0, 256, 512);
 for (const side of [-1, 1])
   for (const axle of [-1, 1]) contactMap.drawImage(falloffMap, 101 + side * 56, 216 + axle * 93, 54, 80);
-const carShadow = basic(0xffffff, { map: texture(contactMap, false), transparent: true, depthWrite: false });
+const carShadow = basic(0xffffff, {
+  map: texture(contactMap, false),
+  transparent: true,
+  depthWrite: false,
+});
 export function vehicle(id, x, z, tint = paint[id], patrol = false) {
   const root = add(scene, new T.Group(), x, 0, z),
     suspension = add(root, new T.Group());
@@ -115,6 +121,7 @@ export function vehicle(id, x, z, tint = paint[id], patrol = false) {
     block(flare, brake, side * 0.58, tailY, 2.37, 0.68, 0.093, 0.038);
   }
   const spill = plane(root, rearSpill.clone(), 0, 0.055, 2.51, 4.6, 3.85);
+  spill.visible = false;
   const wheels = [];
   for (const side of [-1, 1])
     for (const axis of [-1, 1]) {
@@ -225,6 +232,7 @@ export function pose(c, dt, stopping, t) {
     .set(stopping ? 0xff1326 : 0xff031c)
     .multiplyScalar(stopping ? 10 : 1.15 + weather.night * 5.6);
   c.tailGlow.opacity = stopping ? 0.79 : 0.016 + weather.night * 0.31;
+  c.spill.visible = weather.night > 0.04;
   c.spill.material.opacity = weather.night * (stopping ? 0.151 : 0.028);
   plateGlow.opacity = weather.night * 0.168;
   headGlow.opacity = 0.075 + weather.night * 0.57;

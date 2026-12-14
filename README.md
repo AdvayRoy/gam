@@ -6,7 +6,7 @@ The art direction targets photorealistic Dubai at street level throughout a driv
 
 ### First drive
 
-The gold Sol starts northbound along the Marina promenade. Three more cars are parked behind it along the right curb. Another 24 vehicles occupy marked parking bays throughout the city. Stop, press E, walk up to another parked or stopped vehicle, then press E again. The gold marks on the minimap show your other cars. Drive west to JBR and take either bridge to Bluewaters. Head north for Downtown or take the east boulevard along the metro viaduct.
+The metallic teal Sol starts northbound along the Marina promenade. Three more cars are parked behind it along the right curb. Another 24 vehicles occupy marked parking bays throughout the city. Stop, press E, walk up to another parked or stopped vehicle, then press E again. The gold marks on the minimap show your other cars. Drive west to JBR and take either bridge to Bluewaters. Head north for Downtown or take the east boulevard along the metro viaduct.
 
 | Input | Action |
 | --- | --- |
@@ -51,7 +51,8 @@ The Python script in art/forge.py lofts and bevels vehicle profiles, builds whee
 
 - src/map.js defines the road graph, water boundaries and shortest paths. Coordinates use metres, Y up and negative Z north. src/city.js builds district geometry, collider footprints and spatial batches. The city remains in memory. Frustum culling, distance cutoffs and vehicle detail levels control submission.
 - src/actors.js handles figures, vehicles and road users. src/game.js runs movement in substeps up to 1/90 s and caps accumulated wall time at 125 ms per frame. Slow frames can slow simulation time. src/skids.js maintains a bounded tyre-mark buffer.
-- src/weather.js uses Three.js shading language for sky and water. The renderer requests WebGPU then falls back to WebGL 2. Append ?gl to force WebGL. Use ?q=0 for a lower resolution and no startup MSAA, ?q=1 for Balanced, or ?q=2 for Ultra planar water reflections. On WebGPU, Balanced and Ultra sample a simplified local skyline probe for the active car. It refreshes after about 0.67 metres of movement, with an 80 ms minimum interval unless the vehicle travels four metres or the lighting changes significantly. Ultra also runs the depth-based ambient occlusion, heat refraction, camera motion blur, bloom and FXAA pipeline in src/optics.js. The base renderer keeps the startup MSAA choice when switching presets. The Ultra post-processing pass samples single-sample depth.
+- src/skyline-shadow.js builds a height field from the tower sections. Two adjacent sun angles interpolate the moving shade beyond the local shadow camera. The façade shader samples the same building footprints along reflected view rays to estimate where neighbouring towers obscure the sky. A ray through each nearby pane shades an implied room with a ceiling, walls and a back plane behind the window texture.
+- src/weather.js uses Three.js shading language for sky and water. The renderer requests WebGPU then falls back to WebGL 2. Append ?gl to force WebGL. Use ?q=0 for a lower resolution and no startup MSAA, ?q=1 for Balanced, or ?q=2 for Ultra planar water reflections. Near the road, the water fades to sky reflections when the camera looks along the quay. On WebGPU, Balanced and Ultra sample a simplified local skyline probe for the active car. It refreshes after about 0.67 metres of movement, with an 80 ms minimum interval unless the vehicle travels four metres or the lighting changes significantly. Ultra also runs the depth-based ambient occlusion, heat refraction, camera motion blur, bloom and FXAA pipeline in src/optics.js. The base renderer keeps the startup MSAA choice when switching presets. The Ultra post-processing pass samples single-sample depth.
 - src/audio.js uses synthesized layered oscillators, filtered noise, stereo pan and distance attenuation. src/mirror.js renders the rear camera on alternate cockpit frames.
 
 ### Reproduce the checks
@@ -61,8 +62,9 @@ Run `npm run render` with CHROME_PATH pointing to a local Chromium or Chrome exe
 Use the same browser environment for the other checks.
 
 - `node tools/graphics.mjs` launches with network requests blocked, switches from the Sol to the Riva, cycles presets, checks paint and glazing ownership, enters the cockpit, drives a Dune forward in its bay and compares the three registration plates. It repeats with WebGL 2 forced.
+- `node tools/parking.mjs` checks entry, exit and distinct registration plates at all 24 occupied bays.
 - `npm run race` drives a full Gulf Run through the simulation with steering, throttle and brake inputs. It logs impacts and checks the completion notice.
-- `npm run record` writes evidence/crossing.webm. Chrome records the game canvas and the stereo Web Audio mix using VP9 and Opus. The script places the Sol at the Bluewaters approach at night, hides the HUD and applies throttle and brakes. WIDTH and QUALITY default to 1280 and 1. The capture stream requests up to 60 FPS. Chrome, the encoder and the GPU determine actual throughput.
+- `npm run record` writes evidence/crossing.webm. Chrome records the game canvas and the stereo Web Audio mix using VP9 and Opus. The script places the Sol at the Bluewaters approach at night, hides the HUD and applies throttle and brakes. WIDTH and QUALITY default to 1280 and 1. Use `npm run record -- --marina` for a daylight drive from the starting position saved to evidence/marina.webm. The script steers into the inside lane and brakes before the junction. The capture stream requests up to 60 FPS. Chrome, the encoder and the GPU determine actual throughput.
 - `npm run render -- --profile` skips the screenshot matrix. Set MATRIX_QUALITY to 0 or 1 to capture the matrix at a lower preset. It defaults to Ultra.
 
 See [verification and limits](VERIFICATION.md) for scope, measured results and recordings.

@@ -72,9 +72,9 @@ export const mats = {
   shoe: matte(0xf4f2ee),
   bark: matte(0x70584a),
   bract: matte(0xdd3673),
-  leaf: matte(0x45672a),
-  fern: matte(0x648334),
-  sage: matte(0x8d9d40),
+  leaf: matte(0x374f29),
+  fern: matte(0x516b35),
+  sage: matte(0x7a8342),
 };
 const data = {};
 export async function load() {

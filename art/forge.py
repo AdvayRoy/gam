@@ -196,27 +196,51 @@ def coach(name, height, tail, nose, waist):
               [(.031,-.066),(.037,-.018),(.066,-.004),(.082,-.02),
                (.101,-.134),(.093,-.274),(.046,-.247)]]
               for t in steps],smooth=True)
-        for offset in [0,.153]:
-            x = s*(.593+offset)
-            for mat,r,z in [('steel',.078,2.402),('carbon',.068,2.405),('rubber',.054,2.407)]:
-                rod(mat,(x,.31,2.26),(x,.31,z),r,28)
+        # Wrap the painted shoulder around the end of the light guide.
+        # Each station defines the wing skin and the return to the wheel arch.
+        shoulder = [(.943,2.204,.0),(.99,2.228,.0),(1.015,2.19,.012),
+                    (1.034,2.137,.024),(1.048,2.071,.034),(1.055,1.98,.04)]
+        loft('paint', [[(s*(x+dx),tail+dy+rise,z) for dx,dy in
+             [(-.082,-.45),(-.023,-.433),(-.008,-.295),(.003,-.182),
+              (.004,-.101),(-.014,-.046),(-.042,-.006),(-.114,-.007),
+              (-.14,-.073),(-.14,-.419)]] for x,z,rise in shoulder],.006,True)
+        for a,b in zip(shoulder[1:],shoulder[2:]):
+            def marker(point):
+                x,z,rise = point
+                return (s*(x+.006),tail-.071+rise,z)
+            rod('carbon',marker(a),marker(b),.021,8)
+            rod('red',tuple(v+d for v,d in zip(marker(a),(s*.018,0,0))),
+                tuple(v+d for v,d in zip(marker(b),(s*.018,0,0))),.007,8)
+        # Recessed exhaust throat, dark bore and a rolled metal tip.
+        for offset in [0,.158]:
+            x = s*(.583+offset)
+            def pipe(mat,profile):
+                loft(mat,[[(x+r*cos(i*tau/28),.31+r*sin(i*tau/28),z-.13*r*sin(i*tau/28))
+                           for i in range(28)] for z,r in profile],smooth=True)
+            pipe('steel',[(2.32,.072),(2.393,.076),(2.403,.075),(2.406,.07),
+                          (2.4,.066),(2.367,.065)])
+            rod('rubber',(x,.31,2.338),(x,.31,2.375),.066,28)
+        # Black mesh inside the two angled brake cooling ducts.
+        for j in range(4):
+            for k in range(12):
+                x=.413+.038*k+.019*(j%2)
+                y=.401+j*.029+.084*(x-.41)
+                ring=[(s*(x+.021*cos(i*tau/6)),y+.019*sin(i*tau/6),2.35) for i in range(6)]
+                for i in range(3):
+                    rod('brake',ring[i],ring[i+1],.0026,3)
         rod('carbon',(s*.985,.24,.96),(s*.99,waist-.151,.77),.076,8,.121)
         rod('paint',(s*.998,.241,.986),(s*1.012,waist-.186,.665),.047)
         # Lower side intakes, metallic vanes, swept bumper edge and aero blades.
         loft('carbon',[[(s*x,y,z) for x,y in [(.344,.256),(.863,.215),(.933,.558),
                              (.816,.523),(.389,.472)]] for z in [2.199,2.335]],.018)
-        for k in range(6):
-            x=.427+k*.075
-            rod('brake',(s*x,.411,2.343),(s*(x+.058),.47+.012*k,2.343),.012,5)
+
         loft('paint', [[(s*x, y+dy, z+dz) for dy,dz in
                        [(-.015,-.049),(0,.006),(.035,.018),(.089,.005),(.1,-.085)]]
                        for x,y,z in [(.23,.46,2.329),(.43,.475,2.342),(.71,.5,2.341),
                                      (.88,.537,2.327),(.962,.604,2.27),(.991,.661,2.156)]],smooth=True)
         rod('carbon',(s*.31,.244,2.364),(s*.973,.181,2.294),.046,8,.066)
         rod('red',(s*.904,.392,2.296),(s*.913,.482,2.307),.008)
-        for j in range(9):
-            x=.371+.061*j
-            rod('carbon',(s*x,.335,2.341),(s*(x+.037),.486,2.34),.006,6)
+
     for side in [-1,1]:
         loft('carbon', [[(x,y,side*(z+dz)) for y,dz in [
             (.114,.014),(.138,.036),(.176,.036),(.196,.019),(.191,-.315),(.122,-.315)]]
@@ -243,6 +267,10 @@ def coach(name, height, tail, nose, waist):
         rod('steel',(x,.563,2.37),(x,.563,2.376),.005,9)
     for j in range(3):
         rod('steel',(-.055+.044*j,tail-.201,2.382),(-.04+.044*j,tail-.18,2.382),.004,8)
+    # Raised satin trim and edge seals on the number plate recess.
+    for side in [-1,1]:
+        rod('alloy',(.248*side,.45,2.361),(.248*side,.603,2.361),.006,6)
+        rod('carbon',(.239*side,.623,2.356),(.38*side,.623,2.344),.012,6)
     box('steel',0,tail-.193,2.369,.119,.036,.011,.004)
     box('rubber',0,tail-.192,2.375,.067,.02,.01)
     box('red',0,.274,2.361,.186,.026,.015)
@@ -336,6 +364,12 @@ loft('rubber',[[(x,r*cos(a*tau/48),r*sin(a*tau/48)) for a in range(48)]
 for s in [-1,1]:
     def rim(c, a, b, r):
         rod(c,(s*a,0,0),(s*b,0,0),r,48)
+    # Embossed concentric sidewall beads around the machined rim.
+    for radius in [.306,.316,.34]:
+        for j in range(48):
+            def bead(k):
+                return (s*(.147 if radius < .34 else .141),radius*cos(k*tau/48),radius*sin(k*tau/48))
+            rod('rubber',bead(j),bead(j+1),.0028,4)
     rim('steel',.141,.146,.296)
     rim('rubber',.146,.149,.28)
     rim('brake',.15,.154,.227)
@@ -569,13 +603,24 @@ for i in range(31):
     r=.178+.073*(1-i/31)**3+.03*sin(i*2.1)
     trunk.extend([(y,r,r),(y+.14,r+.031,r+.031)])
 trunk.extend([(6.18,.331,.331),(6.49,.293,.293)])
-lathe('bark',0,0,trunk,9)
+lathe('bark',0,0,trunk,12)
+# The lower canopy retains pruned frond bases in overlapping spirals.
+for k in range(52):
+    angle=k*2.4
+    y=4.1+.042*k
+    width=.205+.118*(k/52)**2
+    def scale(a,h,r):
+        return (r*cos(a+angle),y+h,r*sin(a+angle))
+    solid('bark',[scale(-.52,0,width),scale(.52,0,width),
+                  scale(.37,.18,width+.051),scale(-.37,.18,width+.051),
+                  scale(0,.24,width+.057),scale(0,.15,width+.092)],
+          [(0,1,5),(1,2,5),(2,4,5),(4,3,5),(3,0,5)])
 frond_rng=random.Random(381)
 canopy=[]
-for i in range(32):
+for i in range(41):
     a=i*2.4+frond_rng.uniform(-.18,.18)
-    lift=.06+i*.104+frond_rng.uniform(-.29,.3)
-    reach=4.06-i*.068+frond_rng.uniform(-.41,.26)
+    lift=-.21+i*.089+frond_rng.uniform(-.29,.3)
+    reach=4.42-i*.064+frond_rng.uniform(-.41,.26)
     canopy.append((a,lift,reach))
     def branch(t, off=0, drop=0):
         return (t*reach*cos(a)-off*sin(a),6.41+lift*t*1.86-2.35*t*t-drop,
@@ -583,18 +628,29 @@ for i in range(32):
     for j in range(7):
         rod('fern',branch(j/7),branch((j+1)/7),.021-j*.002,4)
     vertices,faces=[],[]
-    for j in range(38):
-        p=(j+1)/42
+    for j in range(44):
+        p=(j+1)/47
         for side in [-1,1]:
             start=len(vertices)
             q=p+frond_rng.uniform(.016,.024)
-            width=frond_rng.uniform(.38,.63)*sin(pi*p)**.54
+            width=frond_rng.uniform(.44,.75)*sin(pi*p)**.54
             tip=q+frond_rng.uniform(.056,.14)
             drop=width*frond_rng.uniform(.5,1.3)
             vertices.extend([branch(p),branch(q),branch(tip,width*side,drop),
-                             branch(tip-.009,width*side*.84,drop*.6)])
+                             branch(tip-.024,width*side*.74,drop*.47)])
             faces.append(tuple(range(start,start+4)))
     solid(['leaf','fern','sage'][i%3],vertices,faces)
+# Dried leaves hang vertically under the green fronds.
+for k in range(16):
+    a=k*2.4
+    def droop(t,side):
+        r=.23+(1.06+.42*sin(k*3.3))*t
+        y=6.37+.93*t-(2.31+.53*cos(k*6.7))*t*t
+        w=side*.17*sin(t*pi)**.4
+        return (r*cos(a)-w*sin(a),y,r*sin(a)+w*cos(a))
+    for j in range(7):
+        solid('bark',[droop(t,side) for t,side in
+              [(j/7,-1),(j/7,1),((j+1)/7,1),((j+1)/7,-1)]],[(0,1,2,3)])
 save('palm')
 
 # Preserve the same crown silhouette at distance with folded frond ribbons.

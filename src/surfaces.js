@@ -1,3 +1,4 @@
+import { paneLight } from './skyline-shadow.js';
 import { T, canvas, texture, rand, pick, matte, basic, lit } from './core.js';
 
 let grainSeed = 4524;
@@ -54,6 +55,32 @@ function asphalt() {
   c.strokeRect(307, 201, 161, 352);
   c.fillStyle = '#25252b28';
   c.fillRect(307, 201, 161, 352);
+  // Break up the smooth tar with pale chips, pits and radial fractures.
+  const pixels = c.getImageData(0, 0, 1024, 1024);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const chip = grain() < 0.075 ? grain() * 57 : -grain() * 7;
+    for (let channel = 0; channel < 3; channel++) pixels.data[i + channel] += chip;
+  }
+  c.putImageData(pixels, 0, 0);
+  for (let k = 0; k < 23; k++) {
+    const x = grain() * 890 + 70;
+    const y = grain() * 884 + 70;
+    for (let j = 0; j < 4; j++) {
+      let dx = x,
+        dy = y;
+      const angle = j * 1.57 + grain();
+      c.beginPath();
+      c.moveTo(dx, dy);
+      for (let i = 0; i < 12; i++) {
+        dx += Math.cos(angle) * 3 + grain() * 5 - 2.5;
+        dy += Math.sin(angle) * 3 + grain() * 6 - 3;
+        c.lineTo(dx, dy);
+      }
+      c.lineWidth = 0.4 + grain() * 1.35;
+      c.strokeStyle = '#1612148c';
+      c.stroke();
+    }
+  }
   return texture(c);
 }
 const roadMap = asphalt();
@@ -62,6 +89,9 @@ const roadMap = asphalt();
 const chips = texture(aggregate(171));
 chips.colorSpace = T.NoColorSpace;
 chips.repeat.set(7, 7);
+const tar = texture(aggregate(82));
+tar.colorSpace = T.NoColorSpace;
+tar.repeat.set(2.7, 2.7);
 const track = canvas(128, 1024);
 const edges = track.createLinearGradient(0, 0, 128, 0);
 for (const [x, c] of [
@@ -81,20 +111,20 @@ for (let i = 0; i < 2800; i++) {
 export const wheelTrack = matte(0x151317, {
   map: texture(track),
   transparent: true,
-  opacity: 0.31,
+  opacity: 0.44,
   depthWrite: false,
 });
-const paint = aggregate(98);
-for (let k = 0; k < 380; k++) {
+const paint = aggregate(137);
+for (let k = 0; k < 1300; k++) {
   paint.fillStyle = '#413d389e';
   paint.fillRect(grain() * 512, grain() * 512, 2 + grain() * 22, grain() * 5);
 }
-export const paintStripe = lit(0xffffff, 0.68, 0, { vertexColors: true, map: texture(paint) });
+export const paintStripe = lit(0xffffff, 0.84, 0, { vertexColors: true, map: texture(paint) });
 export const asphaltM = lit(0xffffff, 0.87, 0, {
   map: roadMap,
   bumpMap: chips,
-  roughnessMap: chips,
-  bumpScale: 0.012,
+  roughnessMap: tar,
+  bumpScale: 0.021,
   vertexColors: true,
 });
 export const stone = matte(0xffffff, { vertexColors: true });
@@ -118,9 +148,59 @@ for (let j = 0; j < 49000; j++) {
 }
 export const pavement = matte(0xffffff, { map: texture(paving), vertexColors: true });
 
+// Draw room details in local bay coordinates. Keep these variations
+// independent of the global random stream used for street and traffic layout.
+function furnish(c, x, y, variant) {
+  c.save();
+  c.translate(x, y);
+  c.beginPath();
+  c.rect(3, 5, 26, 21);
+  c.clip();
+  const bulb = variant % 2 ? 9 : 22;
+  const pool = c.createRadialGradient(bulb, 11, 0, bulb, 11, 11);
+  pool.addColorStop(0, '#fff2ca98');
+  pool.addColorStop(1, '#ffe8b800');
+  c.fillStyle = pool;
+  c.fillRect(3, 5, 26, 21);
+  c.fillStyle = '#42312c';
+  c.fillRect(bulb, 4, 0.48, 6);
+  c.fillStyle = '#fff3ce';
+  c.fillRect(bulb - 2.25, 10, 5, 1.6);
+  if (variant < 2) {
+    // Picture frame above the back of a sofa.
+    const left = variant ? 16 : 5;
+    c.fillStyle = '#433b36';
+    c.fillRect(left, 10, 8, 6);
+    c.fillStyle = '#b6a787';
+    c.fillRect(left + 0.6, 10.6, 6.8, 4.8);
+    c.fillStyle = '#1f1b22';
+    c.fillRect(left - 2, 20, 13, 6);
+    c.fillRect(left - 3, 21.5, 15, 5);
+  } else {
+    // Bookcase and a low table.
+    const shelf = variant % 2 ? 20 : 4;
+    c.fillStyle = '#221f28';
+    c.fillRect(shelf, 9, 7, 18);
+    for (let row = 0; row < 4; row++) {
+      for (let i = 0; i < 5; i++) {
+        const height = 1.3 + ((i + row) % 4) * 0.46;
+        c.fillStyle = ['#715143', '#b59778', '#394355'][(row + i) % 3];
+        c.fillRect(shelf + 0.63 + i * 1.16, 12.4 + row * 4 - height, 0.89, height);
+      }
+    }
+    c.fillStyle = '#151620';
+    c.fillRect(9, 19, 12, 0.8);
+    c.fillRect(10, 19, 0.66, 7);
+    c.fillRect(19, 19, 0.66, 7);
+  }
+  c.restore();
+}
+
 function facade(type) {
-  const c = canvas(512, 1024),
-    l = canvas(512, 1024);
+  const c = canvas(1024, 2048),
+    l = canvas(1024, 2048);
+  c.scale(2, 2);
+  l.scale(2, 2);
   l.fillStyle = '#000';
   l.fillRect(0, 0, 512, 1024);
   // Pack pane roughness in green and metalness in blue. The projecting
@@ -160,6 +240,7 @@ function facade(type) {
         l.fillStyle = grain() < 0.55 ? '#0e13226b' : '#191819b5';
         l.fillRect(x + 3, y + 5, grain() * 11, 21);
         l.fillRect(x + 3, y + 5, 26, grain() * 14);
+        furnish(l, x, y, (x / 32 + y / 16 + type) % 5);
         l.fillStyle = '#18151e';
         l.fillRect(x + 14, y + 5, 1, 21);
         for (let i = 0; i < 3; i++) l.fillRect(x + 3 + rand() * 18, y + 18, rand() * 6, 8);
@@ -194,6 +275,10 @@ function facade(type) {
       }
       c.fillStyle = '#1e2933';
       c.fillRect(x, y, 2, 32);
+      c.fillStyle = '#101921cb';
+      c.fillRect(x + 3, y + 3, 0.5, 27);
+      c.fillStyle = '#d3e4ed8c';
+      c.fillRect(x + 3, y + 29, 27, 0.6);
       c.fillStyle = '#cee4eb99';
       c.fillRect(x + 2, y, 1, 32);
       if (type === 4 || type === 1) {
@@ -212,9 +297,37 @@ function facade(type) {
       c.fillRect(0, y + 21, 512, 2);
     }
   }
+  // Mechanical floors, spandrels and streaks below window washers' tracks.
+  for (let floor = 2 + type; floor < 32; floor += 11 + type) {
+    const y = floor * 32;
+    if (type === 2 || type === 0 || type === 5) {
+      c.fillStyle = '#1b2931';
+      c.fillRect(0, y, 512, 31);
+      l.fillStyle = '#000';
+      l.fillRect(0, y, 512, 32);
+      finish.fillStyle = '#00d122';
+      finish.fillRect(0, y, 512, 32);
+      for (let j = 2; j < 31; j += 4) {
+        c.fillStyle = '#738487';
+        c.fillRect(0, y + j, 512, 1.4);
+      }
+      for (let x = 0; x < 512; x += 32) {
+        c.fillStyle = '#16232a';
+        c.fillRect(x, y, 2, 31);
+      }
+    }
+  }
+  for (let i = 0; i < 220; i++) {
+    c.fillStyle = grain() < 0.6 ? '#04172719' : '#cec6b10d';
+    c.fillRect(grain() * 512, grain() * 1024, grain() * 7, grain() * 147);
+  }
   const properties = texture(finish);
   properties.colorSpace = T.NoColorSpace;
-  return lit(0xffffff, 0.94, [0.74, 0.56, 0.83, 0.66, 0.53, 0.76][type], {
+  return new T.MeshStandardNodeMaterial({
+    color: 0xffffff,
+    roughness: 0.94,
+    metalness: [0.74, 0.56, 0.83, 0.66, 0.53, 0.76][type],
+    emissiveNode: paneLight,
     vertexColors: true,
     roughnessMap: properties,
     metalnessMap: properties,
@@ -398,7 +511,11 @@ function boutique(style) {
     c.fillStyle = '#c7c4af';
     c.fillRect(i + 6, 0, 2, 512);
   }
-  return lit(0xffffff, 0.25, 0.38, { map: texture(c), emissive: 0xffecd3, emissiveMap: texture(light) });
+  return lit(0xffffff, 0.25, 0.38, {
+    map: texture(c),
+    emissive: 0xffecd3,
+    emissiveMap: texture(light),
+  });
 }
 export const shops = [0, 1, 2].map(boutique);
 

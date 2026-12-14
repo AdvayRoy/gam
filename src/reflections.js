@@ -90,10 +90,10 @@ export function reflectCar(renderer, game, enabled) {
   last.copy(car.p);
   lastHour = weather.hour;
   const n = weather.night;
-  fill.intensity = 3.7 - 3.56 * n;
+  fill.intensity = 2.15 - 2.01 * n;
   windows.emissiveIntensity = 0.035 + n * 1.9;
   glow.color.set(0xffc17c).multiplyScalar(1 + n * 8);
-  strength.value = 1 - 0.2 * n;
+  strength.value = 0.78 + 0.02 * n;
   probe.position.copy(car.p);
   probe.position.y += car.height * 0.83;
   sky.position.copy(probe.position);

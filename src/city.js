@@ -37,6 +37,7 @@ import {
   lamp,
 } from './surfaces.js';
 import { district, routes, nodes, names, arabic } from './map.js';
+import { skylineCaster } from './skyline-shadow.js';
 import { weather } from './weather.js';
 export const barriers = [],
   walkers = [],
@@ -45,7 +46,7 @@ const batches = new Map(),
   lod = [],
   palms = [],
   hedges = [],
-  lights = [],
+  signals = Array.from({ length: 2 }, () => ({ stop: basic(0x240804), go: basic(0x032215) })),
   boats = [];
 const wall = new T.PlaneGeometry(),
   pole = new T.CylinderGeometry(0.5, 0.5, 1, 8),
@@ -73,6 +74,7 @@ function put(g, m, c, x, y, z, w, h, d, ry = 0, detail = false, tu = 1, tv = 1, 
   norm.getNormalMatrix(dummy.matrix);
   // Start each glazed elevation on an integral window bay. The floor
   // offset keeps consecutive sections of the twisting tower continuous.
+  const cladding = m === stone || m === plaster;
   const facade = glass.includes(m) || m === outerGlass;
   const bayOffset = facade ? (Math.floor(x * 13 + z * 7) % 16) / 16 : 0;
   const floorOffset = facade ? ((Math.floor(x - z * 3) % 32) + Math.round((y - h / 2) / 3.32)) / 32 : 0;
@@ -89,7 +91,11 @@ function put(g, m, c, x, y, z, w, h, d, ry = 0, detail = false, tu = 1, tv = 1, 
     b.uv.push(bayOffset + a.uv.getX(i) * tu, floorOffset + a.uv.getY(i) * tv);
     // Keep recessed storeys darker beneath the projecting podium and
     // cool the base of high rises where the surrounding blocks mask the sky.
-    const shade = facade ? 0.52 + 0.48 * T.MathUtils.smoothstep(elevation, 0, 94) : 1;
+    const shade = facade
+      ? 0.32 + 0.68 * T.MathUtils.smoothstep(elevation, 0, 86)
+      : cladding
+        ? 0.64 + 0.36 * T.MathUtils.smoothstep(elevation, 0, 54)
+        : 1;
     b.rgb.push(tint.r * shade, tint.g * shade, tint.b * shade);
   }
   for (const i of g.index.array) b.indices.push(i + base);
@@ -133,8 +139,8 @@ function flush() {
     if (b.detail) lod.push({ o, p: g.boundingSphere.center, margin: g.boundingSphere.radius });
   }
   batches.clear();
-  plantTiles('palm', palms, 125, 105);
-  plantTiles('hedge', hedges, 64, 45);
+  plantTiles('palm', palms, 72, 78);
+  plantTiles('hedge', hedges, 52, 38);
 }
 function plantGeometry(name) {
   const plant = model(name);
@@ -175,7 +181,8 @@ function plantTiles(name, plants, tileSize, nearLimit) {
     trees.forEach(({ x, z, s, y = 0, yaw }, i) => {
       dummy.position.set(x, y, z);
       dummy.scale.setScalar(s);
-      dummy.rotation.set(0, yaw ?? i * 2, 0);
+      const bend = name === 'palm' ? 0.049 : 0;
+      dummy.rotation.set(bend * Math.sin(x), yaw ?? i * 2, bend * Math.cos(z));
       dummy.updateMatrix();
       instance.setMatrixAt(i, dummy.matrix);
       instance.setColorAt(i, color(i % 2 ? 0xffeacd : 0xc2e5a6));
@@ -231,6 +238,13 @@ function road({ a, b, vertical, width }) {
     vertical ? length / 18 : w / 18,
   );
   for (const s of [-1, 1]) {
+    // A gritty drainage strip catches road dirt where tyres rarely run.
+    strip(0x302f30, (width - 0.38) * s, 0, 0.57, length - 36, 0.018, stone);
+    for (let j = -half + 23; j < half - 23; j += 31) {
+      const gutter = (width - 0.414) * s;
+      strip(0x17181a, gutter, j, 0.44, 0.87, 0.021, stone);
+      for (let k = -4; k <= 4; k++) strip(0x575450, gutter, j + k * 0.088, 0.42, 0.042, 0.024, stone);
+    }
     strip(0xfac660, 0.15 * s, 0, 0.11, length - 36);
     strip(white, (width - 0.78) * s, 0, 0.14, length - 36);
     for (let i = 1; i < (width === 17 ? 4 : 3); i++)
@@ -362,6 +376,13 @@ function road({ a, b, vertical, width }) {
       if (!bridge) {
         hit(dx, dz, 0.2, 0.2);
         if (width !== 17 || j % 2) tree(dx + (vertical ? s * 1.5 : 8), dz + (vertical ? 8 : s * 1.5));
+        // Additional waterfront shade at the back of the footpath, clear
+        // of the parking bays, pedestrian lane and crosswalks.
+        if (vertical && x === 0 && s === 1 && z > 0 && j < half - 50) {
+          const row = dz + 26;
+          palms.push({ x: 18.3, z: row, s: 1.24 + 0.12 * Math.cos(row) });
+          planter(18.3, row);
+        }
       }
     }
     if (!bridge) walkers.push({ x, z, vertical, offset: (width + 4) * s, length: length - 45 });
@@ -393,6 +414,9 @@ function tower(x, z, w, d, h, type, style) {
   const podium = style === 4 ? 4.4 : 7;
   const tint = pick([0xe0ebef, 0xf9e1ca, 0xffffff, 0xb9d7df]);
   const form = style === 2 ? round : cube;
+  // Recess the coarse caster behind the detailed facade to avoid
+  // self-shadowing the sunlit face. Build stepped towers in sections.
+  skylineCaster(x, z, w - 2, d - 2, podium);
   let top = podium;
   const steps = [1, 3, 1, Math.ceil(h / 3.9), 1][style];
   const variant = Math.abs(11 * x + z * 13) % 7;
@@ -477,6 +501,8 @@ function tower(x, z, w, d, h, type, style) {
     const turn = style === 3 ? ((variant % 2 ? 1 : -1) * i * PI) / (2 * steps) : 0;
     const width = (w - 5) * size,
       depth = (d - 5) * size;
+    if (style !== 3 || i === steps - 1)
+      skylineCaster(x, z, width - 3, depth - 3, top + y, style === 2 || style === 3);
     put(
       form,
       material,
@@ -501,7 +527,23 @@ function tower(x, z, w, d, h, type, style) {
           box(clad, x + width * 0.5 * s, top + y * 0.5, z + depth * j, 1.36, y + 2, 1.15);
       }
     }
-    if (style === 0 && h > 77 && variant % 2 === 0) {
+    // On the waterfront, deep terraced wings alternate with narrower
+    // private decks. A continuous dark reveal sits beneath the coping.
+    if (style === 0 && x === 297 && z > 0) {
+      for (let floor = 1; floor * 3.32 < y; floor++) {
+        const level = top + floor * 3.32;
+        const reach = 1.65 + 0.89 * Math.sin(floor * 0.41 + variant);
+        const length = depth * (0.71 + 0.11 * Math.sin(floor * 0.32));
+        const center = z + depth * 0.08 * Math.cos(floor * 0.32);
+        const lip = x - width * 0.5 - reach;
+        box(0xe3d6be, lip + reach * 0.5, level, center, reach + 0.12, 0.29, length);
+        box(0x1e303b, lip + 0.05, level + 0.63, center, 0.095, 0.93, length);
+        box(0xa39e91, lip, level + 1.12, center, 0.12, 0.07, length);
+        for (const side of [-1, 1])
+          box(0x425b63, lip + reach * 0.5, level + 0.62, center + side * length * 0.5, reach, 0.95, 0.11);
+      }
+    }
+    if (style === 0 && h > 77 && variant % 2 === 0 && !(x === 297 && z > 0)) {
       // Offset loggias interrupt the corner shafts every two storeys.
       for (const side of [-1, 1]) {
         const exterior = x + side * (width * 0.5 + 1.11);
@@ -550,6 +592,39 @@ function tower(x, z, w, d, h, type, style) {
             box(0xb7b7ad, edge, top + k + 1.06, z, 0.075, 0.079, depth * 0.85, true);
           }
         }
+      }
+    }
+    if (style === 2 && x === -57 && z > 0) {
+      // Projecting curved bronze screens between the radial balcony slabs.
+      for (let j = -6; j <= 6; j++) {
+        const angle = (j * PI) / 14;
+        const px = x + Math.cos(angle) * (width / 2 + 0.64);
+        const pz = z + Math.sin(angle) * (depth / 2 + 0.64);
+        put(
+          cube,
+          stone,
+          j % 3 ? 0x92755a : 0xe8d4b5,
+          px,
+          top + y / 2,
+          pz,
+          1.63,
+          y,
+          j % 3 ? 0.19 : 0.63,
+          -angle,
+        );
+        if (j % 3 === 0)
+          put(
+            cube,
+            trim,
+            0xffca81,
+            px + Math.cos(angle) * 0.83,
+            top + y / 2,
+            pz + Math.sin(angle) * 0.83,
+            0.068,
+            y - 0.55,
+            0.11,
+            -angle,
+          );
       }
     }
     if (style === 2 && type !== 1) {
@@ -897,6 +972,13 @@ function cityBlocks() {
   }
   box(0xff6d55, 83, 436, -443, 1.04, 1.04, 1.04, false, unlit);
   hit(83, -443, 72, 72);
+  for (const [diameter, height] of [
+    [65, 86],
+    [39, 192],
+    [22, 294],
+    [6, 370],
+  ])
+    skylineCaster(83, -443, diameter, diameter, height, true);
   put(round, glass[5], 0xffffff, 83, 3, -443, 91, 6, 91, 0, false, 6, 0.051);
   // Recessed median markers and bilingual direction gantries.
   for (const x of [0, 240, -240])
@@ -935,13 +1017,40 @@ function cityBlocks() {
     }
   }
   for (const node of nodes) {
-    const { x, z } = node;
-    for (const s of [-1, 1]) {
-      const px = x + (x === 240 ? 17 : 11) * s;
-      box(grey, px, 2.37, z + 11 * s, 0.14, 4.76, 0.14, true);
-      box(0x1a1a1f, px, 4.6, z + 11 * s, 0.524, 1.39, 0.52, true);
-      const signal = block(scene, basic(0x22ffaa), px, 4.25, z + 11 * s, 0.35, 0.35, 0.58);
-      lights.push(signal);
+    if (node.next.length < 2) continue;
+    for (const road of node.next) intersection(node, road);
+  }
+}
+
+// Build each mast in approach coordinates so the signal heads face traffic.
+// A shared material per direction and lens keeps the signal banks batched.
+const lens = new T.CircleGeometry(0.5, 16);
+function intersection({ x, z }, road) {
+  const vertical = road.x === x;
+  const dir = Math.sign(vertical ? road.z - z : road.x - x);
+  const turn = Math.atan2(road.x - x, road.z - z);
+  const width = vertical && x === 240 ? 17 : 11;
+  const edge = !vertical && x === 240 ? 17 : 11;
+  const span = width + 0.54;
+  const base = edge + 0.86;
+  function fixture(shape, mat, tint, across, height, along, w, h, d, roll = 0) {
+    const px = x + dir * (vertical ? across : base + along);
+    const pz = z + dir * (vertical ? base + along : -across);
+    put(shape, mat, tint, px, height, pz, w, h, d, turn, true, 1, 1, roll);
+  }
+  fixture(pole, stone, grey, span, 3.75, 0, 0.22, 7.5, 0.22);
+  fixture(pole, stone, grey, span, 0.36, 0, 0.38, 0.72, 0.38);
+  fixture(pole, stone, grey, span / 2 + 0.32, 6.94, 0, 0.19, span - 0.64, 0.19, PI / 2);
+  fixture(pole, stone, grey, span - 1.32, 6.57, 0, 0.09, 2.76, 0.09, 1.3);
+  for (const offset of [2.12, width - 2.06]) {
+    fixture(cube, stone, 0x171a1e, offset, 6.24, 0, 0.55, 1.37, 0.29);
+    fixture(cube, stone, 0xb3aba2, offset, 6.24, -0.138, 0.6, 1.42, 0.055);
+    for (let i = 0; i < 3; i++) {
+      const y = 6.66 - i * 0.42;
+      const light = signals[vertical ? 0 : 1];
+      const m = i === 1 ? unlit : i === 0 ? light.stop : light.go;
+      fixture(lens, m, i === 1 ? 0x271c10 : 0xffffff, offset, y, 0.158, 0.314, 0.314, 1);
+      fixture(cube, stone, 0x101318, offset, y + 0.164, 0.249, 0.363, 0.033, 0.25);
     }
   }
 }
@@ -1199,11 +1308,11 @@ export function updateCity(p, t, detail) {
   streetLighting(p);
   trim.color.setScalar(0.39 + weather.night * 0.61);
   lamp.emissiveIntensity = 0.11 + weather.night * 6;
-  for (const signal of lights) {
-    signal.visible = signal.position.distanceToSquared(p) < 48000;
-    signal.material.color.set(t % 16 < 8 ? 0x31ff98 : 0xff3012);
-    signal.position.y = t % 16 < 8 ? 4.25 : 4.98;
-  }
+  signals.forEach(({ stop, go }, axis) => {
+    const green = t % 16 < 8 === (axis === 0);
+    stop.color.set(green ? 0x300d08 : 0xff1812).multiplyScalar(green ? 1 : 4);
+    go.color.set(green ? 0x11ec99 : 0x09241a).multiplyScalar(green ? 3 : 1);
+  });
   train.position.z = ((t * 19) % 1150) - 575;
   wheel.rotation.z = t * 0.006;
   // Counter-rotate the cabins while their mounting points orbit the axle.
@@ -1324,6 +1433,38 @@ function streetLighting(p) {
 // The marina promenade has small shaded meeting places on the water side
 // and bollards separating the footpath from the carriageway.
 function promenade() {
+  // Open coffee counters break up the long runs of quayside seating.
+  for (const [z, store, accent] of [
+    [89, 4, 0x245052],
+    [184, 3, 0x98422b],
+    [358, 2, 0x7e6351],
+    [450, 4, 0x245052],
+  ]) {
+    const x = 25;
+    hit(x, z, 4.34, 7.6);
+    box(0x252c30, x, 0.61, z, 4.32, 1.22, 7.6);
+    box(accent, x + 1.61, 1.98, z, 1.09, 1.62, 7.41);
+    box(sand, x, 1.23, z, 4.87, 0.11, 7.83);
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) box(bronze, x + side * 2, 2.17, z + end * 3.61, 0.135, 2, 0.135);
+      put(wall, shop[store], white, x, 3.11, z + side * 4.23, 3.14, 0.68, 1, side === 1 ? 0 : PI);
+      for (let j = -8; j <= 8; j++) box(bronze, x + j * 0.24, 0.63, z + side * 3.84, 0.18, 1.04, 0.082, true);
+    }
+    for (let j = -17; j <= 17; j++) {
+      box(bronze, x - 2.23, 0.63, z + j * 0.21, 0.133, 1.04, 0.15, true);
+      box(j % 2 ? accent : sand, x - 2.59, 2.68, z + j * 0.226, 1.73, 0.12, 0.229, true);
+    }
+    for (let j = -2; j <= 2; j++) {
+      box(0x302529, x + 0.88, 1.95, z + j * 1.42, 0.6, 0.071, 1.39, true);
+      box(white, x + 0.61, 1.88, z + j * 1.42, 0.066, 0.045, 1.38, true, lamp);
+      put(pole, stone, bronze, x - 1.35, 2.45, z + j * 1.42, 0.038, 0.52, 0.038, 0, true);
+      put(pole, lamp, white, x - 1.35, 2.15, z + j * 1.42, 0.24, 0.25, 0.24, 0, true);
+    }
+    box(accent, x, 3.1, z, 5.19, 0.81, 8.39);
+    box(white, x, 3.58, z, 5.31, 0.15, 8.52);
+    put(wall, shop[store], white, x - 2.63, 3.13, z, 3.54, 0.71, 1, -PI / 2);
+    slab(shade, white, x, 0.041, z, 10, 15, 1, 1, true);
+  }
   for (const center of [66, 160, 212, 329, 423, 479]) {
     const x = 30;
     for (const dx of [-2.21, 2.21])
@@ -1452,6 +1593,7 @@ function furnish() {
 // The distant blocks share a window atlas. Keep these out of the car's
 // cube capture and shadow pass to limit the cost of the deeper skyline.
 const outerGlass = glass[3].clone();
+outerGlass.emissiveNode = null;
 const outerStone = stone.clone();
 function skylineBlock(x, z, height, tint) {
   const floors = Math.max(2, Math.round(height / 3.32));

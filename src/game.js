@@ -409,6 +409,7 @@ export function follow(dt) {
     o.suspension.visible = !o.low.visible;
     o.body.visible = visible;
     o.running.visible = visible && !o.parked;
+    if (o !== c) o.spill.visible = false;
     o.flare.visible = false;
     for (const wheel of o.wheels) wheel.hub.visible = visible && !o.low.visible;
   }
@@ -445,13 +446,13 @@ export function follow(dt) {
       'YXZ',
     );
   } else {
-    const back = g.foot ? 4.23 : 6.54 - Math.min(0.4, Math.abs(c.v) * 0.013);
+    const back = g.foot ? 4.23 : 6.85 - Math.min(0.4, Math.abs(c.v) * 0.013);
     const target = p.clone();
-    target.y += g.foot ? 1.31 : 1.39;
+    target.y += g.foot ? 1.31 : 1.28;
     const pos = target.clone().add(local(yaw, g.foot ? 0.52 : 0, back * Math.cos(g.pitch)));
     pos.y += Math.max(
       -0.4,
-      (g.foot ? 0.81 : 0.54 + Math.min(0.15, Math.abs(c.v) * 0.005)) - back * Math.sin(g.pitch),
+      (g.foot ? 0.81 : 0.48 + Math.min(0.15, Math.abs(c.v) * 0.005)) - back * Math.sin(g.pitch),
     );
     const forwardGrade = -grade(p.x, p.z) * Math.sin(yaw);
     pos.y -= back * forwardGrade;
@@ -467,8 +468,8 @@ export function follow(dt) {
     // speed and frame rate don't change the apparent scale of the vehicle.
     if (!g.foot) camera.position.addScaledVector(p.clone().sub(lastFocus), 0.945);
     camera.position.lerp(pos, 1 - Math.exp(-dt * 14));
-    target.add(local(yaw, g.foot ? 0 : clamp(c.slide * 0.073, -1.32, 1.32), -(g.foot ? 2.41 : 5.4)));
-    target.y += forwardGrade * (g.foot ? 2.41 : 5.4);
+    target.add(local(yaw, g.foot ? 0 : clamp(c.slide * 0.073, -1.32, 1.32), -(g.foot ? 2.41 : 4.1)));
+    target.y += forwardGrade * (g.foot ? 2.41 : 4.1);
     camera.lookAt(target);
     if (!g.foot && !g.drag && !g.intro) {
       g.orbit = damp(g.orbit, 0, 2.5, dt);
