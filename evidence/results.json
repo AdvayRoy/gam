@@ -77,7 +77,7 @@
     "bluewaters-night-fast",
     "bluewaters-night-free"
   ],
-  "loadMs": 23373,
+  "loadMs": 23312,
   "backend": "WebGPU",
   "adapter": {
     "vendor": "nvidia",
@@ -87,51 +87,51 @@
   "profiles": [
     {
       "quality": 0,
-      "loadMs": 11472,
-      "meanDraws": 464.1309523809524,
-      "frames": 252,
-      "elapsedMs": 7005.800000000745,
-      "meanFPS": 35.97019612320837,
-      "p95ms": 57.90000000037253,
-      "heapBeforeBytes": 553000000,
-      "heapAfterBytes": 553000000,
+      "loadMs": 11836,
+      "meanDraws": 464.3613707165109,
+      "frames": 321,
+      "elapsedMs": 7000,
+      "meanFPS": 45.857142857142854,
+      "p95ms": 37.29999999888241,
+      "heapBeforeBytes": 364000000,
+      "heapAfterBytes": 364000000,
       "buffer": [
         832,
         468
       ],
-      "z": 97.42834780371358
+      "z": 99.50143321366885
     },
     {
       "quality": 1,
-      "loadMs": 23594,
-      "meanDraws": 707.7759336099585,
-      "frames": 241,
-      "elapsedMs": 7018.5,
-      "meanFPS": 34.33782147182446,
-      "p95ms": 38.19999999925494,
-      "heapBeforeBytes": 553000000,
-      "heapAfterBytes": 553000000,
+      "loadMs": 22695,
+      "meanDraws": 707.4459459459459,
+      "frames": 222,
+      "elapsedMs": 7037,
+      "meanFPS": 31.547534460707688,
+      "p95ms": 43.69999999925494,
+      "heapBeforeBytes": 364000000,
+      "heapAfterBytes": 364000000,
       "buffer": [
         1280,
         720
       ],
-      "z": 97.34508772033601
+      "z": 95.47383114432809
     },
     {
       "quality": 2,
-      "loadMs": 23510,
-      "meanDraws": 749.8967391304348,
-      "frames": 184,
-      "elapsedMs": 7031.0999999996275,
-      "meanFPS": 26.169447170429912,
-      "p95ms": 76.5,
-      "heapBeforeBytes": 553000000,
-      "heapAfterBytes": 553000000,
+      "loadMs": 23908,
+      "meanDraws": 750.75956284153,
+      "frames": 183,
+      "elapsedMs": 7023.10000000149,
+      "meanFPS": 26.056869473588755,
+      "p95ms": 66.20000000111759,
+      "heapBeforeBytes": 364000000,
+      "heapAfterBytes": 364000000,
       "buffer": [
         1280,
         720
       ],
-      "z": 95.80535032838061
+      "z": 97.65563413127504
     }
   ],
   "matrixQuality": 2
