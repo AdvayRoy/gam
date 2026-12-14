@@ -273,62 +273,69 @@ export function pose(c, dt, stopping, t) {
     disc.rotation.x -= (c.v * dt) / 0.37;
   }
 }
+// Paint the scale once. Only the two pointers rotate during a drive.
+function instrumentCluster(cabin) {
+  const c = artwork(1024, 320, 4);
+  const panel = mesh(
+    cabin,
+    new T.PlaneGeometry(0.468, 0.145),
+    basic(0xffffff, { map: texture(c, false) }),
+    -0.422,
+    0.942,
+    -0.636,
+  );
+  const pointer = new T.PlaneGeometry(0.093, 0.004).translate(-0.042, 0, 0);
+  const orange = basic(0xff682f);
+  const hub = new T.CircleGeometry(0.0065, 24);
+  const cap = basic(0xb2b7bc);
+  const needles = [];
+  c.fillStyle = '#070c14';
+  c.fillRect(0, 0, 1024, 320);
+  c.textAlign = 'center';
+  for (const [x, label] of [
+    [252, 'RPM × 1000'],
+    [772, 'KM/H'],
+  ]) {
+    const glow = c.createRadialGradient(x, 237, 10, x, 237, 216);
+    glow.addColorStop(0, '#182336');
+    glow.addColorStop(0.92, '#0a1624');
+    glow.addColorStop(1, '#415163');
+    c.fillStyle = glow;
+    c.beginPath();
+    c.arc(x, 237, 216, PI, 2 * PI);
+    c.fill();
+    for (let i = 0; i <= 32; i++) {
+      const a = PI * (1 + i / 32);
+      const major = i % 4 === 0;
+      c.strokeStyle = i > 26 ? '#ff4631' : '#f6f3e9';
+      c.lineWidth = major ? 6 : 3;
+      c.beginPath();
+      c.moveTo(x + 208 * Math.cos(a), 237 + 208 * Math.sin(a));
+      const r = major ? 181 : 193;
+      c.lineTo(x + r * Math.cos(a), 237 + r * Math.sin(a));
+      c.stroke();
+      if (major) {
+        c.fillStyle = 'white';
+        c.font = 'bold 31px Arial';
+        c.fillText(i * (x === 252 ? 0.25 : 10), x + 151 * Math.cos(a), 248 + 151 * Math.sin(a));
+      }
+    }
+    const pivot = (x / 1024 - 0.5) * 0.468;
+    const height = (0.5 - 237 / 320) * 0.145;
+    needles.push(mesh(panel, pointer, orange, pivot, height, 0.001));
+    mesh(panel, hub, cap, pivot, height, 0.002);
+    c.fillStyle = '#ffcb61';
+    c.font = 'bold 26px Arial';
+    c.fillText(label, x, 289);
+  }
+  return needles;
+}
+
 export function interior() {
   const upholstery = matte(0x662f22, { map: mats.leather.map });
   const cabin = model('cockpit', { leather: upholstery });
   block(cabin, mats.carbon, 0, 1.542, -0.192, 2.06, 0.108, 0.79);
-  const dial = artwork(1024, 320, 2);
-  const instrument = texture(dial, false);
-  instrument.generateMipmaps = false;
-  instrument.minFilter = T.LinearFilter;
-  mesh(cabin, new T.PlaneGeometry(0.468, 0.145), basic(0xffffff, { map: instrument }), -0.422, 0.942, -0.636);
-
-  function gauges(speed, rpm) {
-    const c = dial;
-    c.fillStyle = '#070c14';
-    c.fillRect(0, 0, 1024, 320);
-    c.textAlign = 'center';
-    for (const [x, value, label] of [
-      [252, rpm, 'RPM × 1000'],
-      [772, speed / 320, 'KM/H'],
-    ]) {
-      const glow = c.createRadialGradient(x, 237, 10, x, 237, 216);
-      glow.addColorStop(0, '#182336');
-      glow.addColorStop(0.92, '#0a1624');
-      glow.addColorStop(1, '#415163');
-      c.fillStyle = glow;
-      c.beginPath();
-      c.arc(x, 237, 216, PI, 2 * PI);
-      c.fill();
-      for (let i = 0; i <= 32; i++) {
-        const a = PI * (1 + i / 32);
-        const major = i % 4 === 0;
-        c.strokeStyle = i > 26 ? '#ff4631' : '#f6f3e9';
-        c.lineWidth = major ? 6 : 3;
-        c.beginPath();
-        c.moveTo(x + 208 * Math.cos(a), 237 + 208 * Math.sin(a));
-        const r = major ? 181 : 193;
-        c.lineTo(x + r * Math.cos(a), 237 + r * Math.sin(a));
-        c.stroke();
-        if (major) {
-          c.fillStyle = 'white';
-          c.font = 'bold 31px Arial';
-          c.fillText(i * (x === 252 ? 0.25 : 10), x + 151 * Math.cos(a), 248 + 151 * Math.sin(a));
-        }
-      }
-      const a = PI * (1 + clamp(value, 0, 1));
-      c.lineWidth = 9;
-      c.strokeStyle = '#ff682f';
-      c.beginPath();
-      c.moveTo(x, 237);
-      c.lineTo(x + 193 * Math.cos(a), 237 + 193 * Math.sin(a));
-      c.stroke();
-      c.fillStyle = '#ffcb61';
-      c.font = 'bold 26px Arial';
-      c.fillText(label, x, 289);
-    }
-    instrument.needsUpdate = true;
-  }
+  const [tachometer, speedometer] = instrumentCluster(cabin);
   const wheel = add(cabin, new T.Group(), -0.422, 0.851, -0.531);
   add(wheel, model('grips', { leather: upholstery }));
   // Keep the cuffs on the rim, with the forearms anchored below the seat.
@@ -378,10 +385,11 @@ export function interior() {
       meshPart.quaternion.setFromUnitVectors(up, span.normalize());
     }
     upholstery.color.set([0x763d2a, 0x152231, 0xba8e62, 0x232632][car.id]);
+    tachometer.rotation.z = -PI * clamp(rpm, 0, 1);
+    speedometer.rotation.z = -PI * clamp(speed / 320, 0, 1);
     const reading = [car.id, gear, speed, Math.round(rpm * 250)].join('/');
     if (reading === lastReading) return;
     lastReading = reading;
-    gauges(speed, rpm);
     display.fillStyle = '#081624';
     display.fillRect(0, 0, 384, 192);
     display.fillStyle = '#ffcc65';

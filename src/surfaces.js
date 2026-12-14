@@ -191,7 +191,12 @@ function furnish(c, x, y, variant) {
   c.beginPath();
   c.rect(3, 5, 26, 21);
   c.clip();
-  const bulb = variant % 2 ? 9 : 22;
+  // Mirror the layout as a unit so the light pool follows the fixture.
+  if (variant % 2) {
+    c.translate(32, 0);
+    c.scale(-1, 1);
+  }
+  const bulb = 22;
   const pool = c.createRadialGradient(bulb, 11, 0, bulb, 11, 11);
   pool.addColorStop(0, '#fff2ca98');
   pool.addColorStop(1, '#ffe8b800');
@@ -201,9 +206,46 @@ function furnish(c, x, y, variant) {
   c.fillRect(bulb, 4, 0.48, 6);
   c.fillStyle = '#fff3ce';
   c.fillRect(bulb - 2.25, 10, 5, 1.6);
-  if (variant < 2) {
+  if (variant >= 6) {
+    // A worktop with under-cabinet lighting and a row of recessed doors.
+    c.fillStyle = '#52433d';
+    c.fillRect(3, 6, 13, 7);
+    for (let i = 0; i < 3; i++) {
+      c.fillStyle = '#806553';
+      c.fillRect(3.2 + i * 4.3, 6, 4, 6.7);
+      c.fillStyle = '#c9ad8a';
+      c.fillRect(6.7 + i * 4.3, 10.5, 0.23, 1.7);
+    }
+    const wash = c.createLinearGradient(0, 13, 0, 19);
+    wash.addColorStop(0, '#fff2cb');
+    wash.addColorStop(1, '#765f52');
+    c.fillStyle = wash;
+    c.fillRect(3, 13, 13, 6);
+    c.fillStyle = '#292328';
+    c.fillRect(3, 19, 15, 7);
+    c.fillRect(8, 16, 0.37, 3);
+    c.fillRect(8, 16, 1.8, 0.37);
+    c.fillStyle = '#bdb3a7';
+    c.fillRect(3, 19, 15, 0.53);
+  } else if (variant >= 4) {
+    // Study with paired monitors and a desk chair.
+    c.fillStyle = '#282332';
+    c.fillRect(4, 19, 15, 0.8);
+    for (const monitor of [5, 11.4]) {
+      c.fillRect(monitor, 14, 6, 4);
+      c.fillRect(monitor + 2.8, 18, 0.55, 1);
+      c.fillRect(monitor + 1, 19, 0.45, 7);
+    }
+    c.fillStyle = '#7fa2c4';
+    c.fillRect(5.3, 14.3, 5.4, 3.4);
+    c.fillStyle = '#1c1926';
+    c.beginPath();
+    c.roundRect(9, 17, 6, 6, 1.4);
+    c.fill();
+    c.fillRect(11.6, 23, 0.8, 3);
+  } else if (variant < 2) {
     // Picture frame above the back of a sofa.
-    const left = variant ? 16 : 5;
+    const left = 5;
     c.fillStyle = '#433b36';
     c.fillRect(left, 10, 8, 6);
     c.fillStyle = '#b6a787';
@@ -213,7 +255,7 @@ function furnish(c, x, y, variant) {
     c.fillRect(left - 3, 21.5, 15, 5);
   } else {
     // Bookcase and a low table.
-    const shelf = variant % 2 ? 20 : 4;
+    const shelf = 4;
     c.fillStyle = '#221f28';
     c.fillRect(shelf, 9, 7, 18);
     for (let row = 0; row < 4; row++) {
@@ -284,8 +326,8 @@ function windowTrim() {
 const trim = windowTrim();
 
 function facade(type) {
-  const c = artwork(512, 1024, 4),
-    l = artwork(512, 1024, 4);
+  const c = artwork(512, 1024, 6.5),
+    l = artwork(512, 1024, 6.5);
   l.fillStyle = '#000';
   l.fillRect(0, 0, 512, 1024);
   // Pack pane roughness in green and metalness in blue. The projecting
@@ -325,10 +367,14 @@ function facade(type) {
         l.fillStyle = grain() < 0.55 ? '#0e13226b' : '#191819b5';
         l.fillRect(x + 3, y + 5, grain() * 11, 21);
         l.fillRect(x + 3, y + 5, 26, grain() * 14);
-        furnish(l, x, y, (x / 32 + y / 16 + type) % 5);
+        // A local hash varies adjacent floors without moving roads or traffic.
+        const apartment = (type * 1024 + y + x / 32) ^ 0x39d4;
+        const layout = Math.imul(apartment, 0x6b43a9b5) >>> 29;
+        furnish(l, x, y, layout);
         l.fillStyle = '#18151e';
         l.fillRect(x + 14, y + 5, 1, 21);
-        for (let i = 0; i < 3; i++) l.fillRect(x + 3 + rand() * 18, y + 18, rand() * 6, 8);
+        // Low foreground objects sit below the furnishings.
+        for (let i = 0; i < 3; i++) l.fillRect(x + 3 + rand() * 18, y + 23, rand() * 6, 3);
       }
       // Sill occlusion, half-drawn curtains and the recessed ceiling beyond
       // the exterior glass. Vary the treatment by apartment and tower type.
